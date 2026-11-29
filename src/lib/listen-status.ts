@@ -44,7 +44,7 @@ export function listenStatus(input: { document: LyricsDocument | null; listening
   const again = Boolean(measured || document?.offsetMs || input.reason === 'attempts-exhausted' || input.reason === 'source-inconsistent')
   const action = again ? t('立即重新校准') : t('立即校准')
   if (!input.enabled) return { text: t('听音自动校准已关闭，打开上面的开关后可以使用。'), action, canRun: false }
-  if (input.listening) return { text: t('正在听这首歌，通常需要 25–60 秒。'), action, canRun: false }
+  if (input.listening && document?.playOffset?.because !== 'provisional') return { text: t('正在听这首歌，通常需要 15–40 秒。'), action, canRun: false }
   const blocked: Record<string, string> = {
     demo: t('演示模式下不可用。'),
     'no-lyrics': t('这首歌还没有同步歌词。'),
@@ -69,6 +69,9 @@ export function listenStatus(input: { document: LyricsDocument | null; listening
   const play = document?.playOffset && original && document.playOffset.timingKey === listenTimingKey(original) ? document.playOffset : null
   if (play) {
     const shift = { direction: shiftDirection(play.offsetMs), amount: shiftAmount(play.offsetMs) }
+    if (play.because === 'provisional') return { text: play.offsetMs
+      ? t('已按先听到的几句调整：歌词{direction} {amount}。还在继续听，听够了再定下来。', shift)
+      : t('先听到的几句说歌词不用调整。还在继续听，听够了再定下来。'), action, canRun: false }
     if (play.because === 'fade-changed') return { text: play.offsetMs
       ? t('淡入淡出的设置在这首歌播放时变了，这次播放按重新听到的时间显示：歌词{direction} {amount}。这首歌保存的校准没有改。', shift)
       : t('淡入淡出的设置在这首歌播放时变了，这次播放重新听过：歌词不用调整。这首歌保存的校准没有改。'), action, canRun: true }

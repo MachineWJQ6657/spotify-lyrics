@@ -179,7 +179,8 @@ export class LyricOffsetSession {
       const deltas = measureWindow(output, this.phones, { startMediaMs, sampleRate: 16000,
         strideSamples: output.geometry.strideSamples, receptiveFieldSamples: output.geometry.receptiveFieldSamples },
       { expectedOffsetMs: this.estimator.prior, minScore: language === 'ja' ? undefined : PRONOUNCED_MIN_LINE_SCORE })
-      const decision = this.estimator.add(deltas)
+      const expected = typeof value.expectedDeltaMs === 'number' && Number.isFinite(value.expectedDeltaMs) && Math.abs(value.expectedDeltaMs) <= 60_000 ? value.expectedDeltaMs : undefined
+      const decision = this.estimator.add(deltas, expected)
       return result('measured', decision, deltas.length)
     } catch (error) {
       if (!current()) return result('cancelled')

@@ -63,6 +63,6 @@ describe('listening calibration status', () => {
     expect(listenStatus({ ...on, document: exhausted, reason: 'source-inconsistent' }).text)
       .toBe('各个歌词来源测得的偏差都不一致，没有调整。已试过的来源：LRCLIB 不一致 · 网易云音乐 不一致 · 酷狗音乐 量不出。')
     // Blocking states and the busy state keep their own text.
-    expect(listenStatus({ ...on, listening: true, document: exhausted }).text).toBe('正在听这首歌，通常需要 25–60 秒。')
+    expect(listenStatus({ ...on, listening: true, document: exhausted }).text).toBe('正在听这首歌，通常需要 15–40 秒。')
   })
 })

@@ -10,17 +10,17 @@ interface CaptureBlock {
   continuityId: number
 }
 
-function captureHarness() {
+function captureHarness(processorOptions?: Record<string, unknown>) {
   const blocks: CaptureBlock[] = []
   const gaps: Array<{ type: 'gap'; continuityId: number }> = []
-  let Capture!: new () => { process(inputs: Float32Array[][]): boolean; port: { onmessage(event: unknown): void } }
+  let Capture!: new (options?: unknown) => { process(inputs: Float32Array[][]): boolean; port: { onmessage(event: unknown): void } }
   const context = {
     sampleRate: 8000, currentFrame: 0, currentTime: 0,
     AudioWorkletProcessor: class { port = { postMessage: (block: CaptureBlock | { type: 'gap'; continuityId: number }) => 'type' in block ? gaps.push(block) : blocks.push(block) } },
     registerProcessor: (_name: string, processor: typeof Capture) => { Capture = processor },
   }
   runInNewContext(readFileSync(new URL('../../public/audio-sync-worklet.js', import.meta.url), 'utf8'), context)
-  const capture = new Capture()
+  const capture = new Capture(processorOptions ? { processorOptions } : undefined)
   const step = (value: number | null, frameCount = 128) => {
     context.currentTime = context.currentFrame / context.sampleRate
     capture.process(value === null ? [] : [[new Float32Array(frameCount).fill(value)]])
@@ -94,5 +94,48 @@ describe('continuous audio capture blocks', () => {
     expect(capture.blocks.map(block => block.continuityId)).toEqual([0, 1])
     expect(capture.blocks[1].startContextTime).toBeCloseTo(14)
     expect(capture.blocks[1].endContextTime).toBeCloseTo(26)
+  })
+})
+
+describe('sliding windows for listening calibration', () => {
+  it('hands over the last twelve seconds: three windows in the first sixteen seconds, then one every eight', () => {
+    const capture = captureHarness({ sliding: true })
+    capture.seconds(41, .25)
+    const ends = capture.blocks.map(block => Math.round(block.endContextTime))
+    expect(ends).toEqual([8, 12, 16, 24, 32, 40])
+    expect(capture.blocks.map(block => Math.round(block.pcm.length / capture.context.sampleRate))).toEqual([8, 12, 12, 12, 12, 12])
+    // Each window says when its first sample was heard.
+    for (const block of capture.blocks) expect(block.endContextTime - block.startContextTime).toBeCloseTo(block.pcm.length / capture.context.sampleRate, 5)
+  })
+
+  it('carries the sound across the turn of its ring', () => {
+    const capture = captureHarness({ sliding: true })
+    capture.seconds(10, .25)
+    capture.seconds(14, .5)
+    // 24 s in: the last twelve seconds are all of the second level.
+    const last = capture.blocks[capture.blocks.length - 1]
+    expect(Math.round(last.endContextTime)).toBe(24)
+    expect(last.pcm.every(sample => sample === .5)).toBe(true)
+    // 16 s in: six seconds of the first level, then six of the second.
+    const mixed = capture.blocks.find(block => Math.round(block.endContextTime) === 16)!
+    expect(mixed.pcm[0]).toBe(.25)
+    expect(mixed.pcm[mixed.pcm.length - 1]).toBe(.5)
+    expect(mixed.pcm.filter(sample => sample === .25).length).toBe(6 * capture.context.sampleRate)
+  })
+
+  it('starts over after a gap', () => {
+    const capture = captureHarness({ sliding: true })
+    capture.seconds(10, .25)
+    capture.seconds(1, null)
+    capture.seconds(9, .25)
+    expect(capture.blocks.map(block => Math.round(block.pcm.length / capture.context.sampleRate))).toEqual([8, 8])
+    expect(capture.blocks[1].continuityId).toBe(1)
+  })
+
+  it('keeps windows end to end when it is not asked to slide', () => {
+    const capture = captureHarness()
+    capture.seconds(37, .25)
+    expect(capture.blocks.map(block => Math.round(block.endContextTime))).toEqual([12, 24, 36])
+    expect(capture.blocks.every(block => block.pcm.length === 12 * capture.context.sampleRate)).toBe(true)
   })
 })

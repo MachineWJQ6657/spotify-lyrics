@@ -2,10 +2,11 @@ import { useAppStore } from '../store/useAppStore'
 import type { ListenedOffset, LyricsDocument, PlaybackSnapshot, PlayOffset } from '../types'
 import { acousticController } from './acoustic-controller'
 import { CaptureTimeline } from './capture-timeline'
-import { displayLyricsOffset, isConclusiveListen, listenLines, listenTimingKey } from './listened-offset'
+import { displayLyricsOffset, isConclusiveListen, listenedLyricsOffset, listenLines, listenTimingKey } from './listened-offset'
 import { awaitsConfirmation } from './listen-confirmation'
 import { conditionOffset, needsVerification, settleListen } from './listen-verification'
 import { conditionsKey, markFadeChanged, playState, subscribePlayConditions } from './play-conditions'
+import { positionAt, windowHasLines } from './listen-window'
 import { automaticSourceOf, nextSourceToTry, sourcesVetted } from './lyrics-source'
 import { currentSessionCalibration } from './session-calibration'
 import type { ListenResult } from '../../electron/audio-sync/lyric-offset-session'
@@ -27,7 +28,10 @@ export function listenLanguageOf(language: string | undefined): ListenTarget['la
 }
 
 const MAX_SESSION_ATTEMPTS = 2
-const MAX_BLOCKS = 12
+/** Windows of sound handed to the recognizer before a session gives up: three in the first sixteen seconds, then one every eight, about two and a half minutes. */
+const MAX_BLOCKS = 20
+/** However long the breaks, a session that has not come to a result by now is over. */
+const MAX_SESSION_MS = 6 * 60_000
 const attempts = new Map<string, number>()
 
 /** Why the current song should (not) be listened to. Pure; exported for tests. */
@@ -242,13 +246,19 @@ async function begin(target: ListenTarget) {
     await audio.audioWorklet.addModule(new URL('audio-sync-worklet.js', document.baseURI).href)
     await audio.resume()
     if (stopped) { await stop(); return }
-    processor = new AudioWorkletNode(audio, 'syllable-audio-capture')
+    // Overlapping windows: quickly at first, then every eight seconds (public/audio-sync-worklet.js).
+    processor = new AudioWorkletNode(audio, 'syllable-audio-capture', { processorOptions: { sliding: true } })
     audio.createMediaStreamSource(captured).connect(processor)
     processor.connect(audio.destination) // The worklet outputs silence.
     setListeningTrack(target.trackId)
-    const timeline = new CaptureTimeline()
+    const timeline = new CaptureTimeline(true)
+    // The delta saved for these lines by an earlier play: a session that only checks it is over after a few lines there.
+    const savedAtStart = useAppStore.getState().lyrics
+    const expectedDeltaMs = savedAtStart?.trackId === target.trackId && savedAtStart.listenedOffset?.state === 'decided' && savedAtStart.listenedOffset.timingKey === target.timingKey
+      ? savedAtStart.listenedOffset.measuredDeltaMs : undefined
     let processing = false
     let blocks = 0
+    const sessionStartedAt = Date.now()
     processor.port.onmessage = async event => {
       if (stopped) return
       if (event.data?.type === 'gap') { timeline.reset(); return }
@@ -256,14 +266,24 @@ async function begin(target: ListenTarget) {
       if (processing || !(block?.pcm instanceof Float32Array) || block.sampleRate !== 16000) return
       const capturedAtMs = timeline.timestamp(block.startContextTime, block.endContextTime, audio.currentTime)
       if (capturedAtMs === null) { timeline.reset(); return }
-      if (useAppStore.getState().playback?.track?.id !== target.trackId) return
+      const playback = useAppStore.getState().playback
+      if (playback?.track?.id !== target.trackId) return
+      // The song decides when it is listened to (listen-window.ts): a window of an intro or a break holds no line to
+      // place and is let go, without counting against the session. A session that waits this long ends all the same.
+      const endsAtMs = positionAt(playback, capturedAtMs)
+      if (endsAtMs !== null && !windowHasLines(target.lines, endsAtMs - block.pcm.length / 16, endsAtMs)) {
+        if (Date.now() - sessionStartedAt > MAX_SESSION_MS) { processing = true; failed(); await stop(); giveUpUnmeasuredTrial(target.trackId, target.timingKey) }
+        return
+      }
       processing = true
       // Muted output or a song without measurable lines: stop after ~2.5 min.
       if (++blocks > MAX_BLOCKS) { failed(); processing = false; await stop(); giveUpUnmeasuredTrial(target.trackId, target.timingKey); return }
       try {
         const result = await window.syllable.audioSync.listen({ trackId: target.trackId, capturedAtMs, captureDurationMs: block.pcm.length / 16,
-          sampleRate: 16000, pcm: block.pcm, language: target.language, lines: target.lines })
+          sampleRate: 16000, pcm: block.pcm, language: target.language, lines: target.lines, expectedDeltaMs })
         if (stopped) return
+        // Adjusted early, settled later: what the first lines agree on is shown for this play while listening goes on.
+        if (result.state === 'collecting' && result.provisionalOffsetMs !== undefined) showProvisional(target, result.provisionalOffsetMs)
         if (result.state === 'inconsistent') failed()
         if (result.state === 'decided' || result.state === 'inconsistent') {
           const listened: ListenedOffset = {
@@ -293,6 +313,21 @@ async function begin(target: ListenTarget) {
   }
 }
 
+/** A provisional offset is put up only when it would move the lyrics by this much. */
+const PROVISIONAL_STEP_MS = 80
+
+/** The offset the first lines of a session agree on, for the play going on. Nothing is saved. */
+function showProvisional(target: ListenTarget, offsetMs: number) {
+  const store = useAppStore.getState()
+  const document = store.lyrics
+  const play = currentPlay()
+  if (!document || !play || document.trackId !== target.trackId || play.trackId !== target.trackId || document.offsetMs) return
+  if (Math.abs(listenedLyricsOffset(document) - offsetMs) < PROVISIONAL_STEP_MS) return
+  const value: PlayOffset = { timingKey: target.timingKey, offsetMs, because: 'provisional' }
+  playScoped = { id: playIdOf(play), value }
+  store.setPlayOffset(target.trackId, value)
+}
+
 /**
  * A finished session for the song on now: what it means for the song's saved
  * result and for this play (listen-verification.ts). Answers the verdict about
@@ -310,6 +345,10 @@ function applyListenResult(trackId: string, listened: ListenedOffset): 'decided'
   if (outcome.playOffset !== undefined) {
     playScoped = outcome.playOffset && play ? { id: playIdOf(play), value: outcome.playOffset } : null
     store.setPlayOffset(trackId, outcome.playOffset)
+  } else if (playScoped?.value.because === 'provisional') {
+    // The session ended without a word about this play: what it put up on the way goes with it.
+    playScoped = null
+    store.setPlayOffset(trackId, null)
   }
   if (listened.state === 'decided' && play) playMeasured = { id: playIdOf(play), at: Date.now() }
   measuredInPlay.set(trackId, playSerial)

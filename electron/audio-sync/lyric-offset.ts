@@ -324,6 +324,8 @@ export interface OffsetDecision {
   state: 'collecting' | 'decided' | 'inconsistent'
   /** Positive = delay lyrics (they were early). Only set when decided. */
   offsetMs?: number
+  /** While collecting: the offset the lines heard so far agree on, to be shown for this play until the result is in. */
+  provisionalOffsetMs?: number
   measuredDeltaMs?: number
   spreadMs?: number
   lines: number
@@ -337,7 +339,18 @@ export const LISTEN_MIN_CORRECTION_MS = 250
 export const LISTEN_MIN_LINES = 6
 export const LISTEN_MIN_WINDOWS = 2
 export const LISTEN_MAX_SPREAD_MS = 160
-export const LISTEN_MAX_WINDOWS = 8
+/** Windows overlap since 0.4.99 (three in the first sixteen seconds, then one every eight): about the same minute and a half of listening before a file is called inconsistent. */
+export const LISTEN_MAX_WINDOWS = 13
+/**
+ * Adjusted early, settled later (the listener's suggestion, 2026-11-29): once
+ * this many lines that occur once in the song agree, their offset is offered
+ * as provisional, to be shown for the play going on while listening continues.
+ * The saved result still needs LISTEN_MIN_LINES lines.
+ */
+export const LISTEN_PROVISIONAL_LINES = 3
+/** A check of a result that is already saved: this many lines at the saved offset (two of them occurring once) settle it. */
+export const LISTEN_CHECK_LINES = 3
+export const LISTEN_CHECK_REACH_MS = 350
 /** Lines that occur once in the song and must agree with an offset taken mostly from repeated words. */
 export const LISTEN_MIN_UNIQUE_LINES = 2
 
@@ -351,7 +364,8 @@ export class LyricOffsetEstimator {
   private deltas: Array<LineDelta & { window: number }> = []
   private windows = 0
   private windowsWithLines = 0
-  add(window: LineDelta[]) {
+  /** `expectedDeltaMs`: the delta saved for this file by an earlier play, when this session only checks it. */
+  add(window: LineDelta[], expectedDeltaMs?: number) {
     this.windows += 1
     // One line counts once (the best-scoring observation): overlapping
     // windows cannot double-weight a single sung line.
@@ -362,11 +376,38 @@ export class LyricOffsetEstimator {
       this.deltas.push({ ...delta, window: this.windows }); added = true
     }
     if (added) this.windowsWithLines += 1
-    return this.decision()
+    return this.decision(expectedDeltaMs)
   }
-  decision(): OffsetDecision {
+  decision(expectedDeltaMs?: number): OffsetDecision {
+    const settled = this.settle(expectedDeltaMs)
+    return settled.state === 'collecting' ? { ...settled, ...this.provisional() } : settled
+  }
+  /** What the lines heard so far point to, before there are enough of them for a result. */
+  private provisional(): { provisionalOffsetMs?: number } {
+    const values = this.deltas.filter(item => !item.repeated).map(item => item.deltaMs)
+    if (values.length < LISTEN_PROVISIONAL_LINES) return {}
+    const center = median(values)!
+    if (values.filter(value => Math.abs(value - center) <= LISTEN_CHECK_REACH_MS).length < Math.ceil(values.length * 0.7)) return {}
+    const correction = center - LISTEN_LEAD_MS
+    return { provisionalOffsetMs: Math.abs(correction) < LISTEN_MIN_CORRECTION_MS ? 0 : Math.round(correction / 10) * 10 }
+  }
+  private settle(expectedDeltaMs?: number): OffsetDecision {
     const lines = this.deltas.length
     const base = { lines, windows: this.windowsWithLines }
+    const decided = (center: number, values: number[]): OffsetDecision => {
+      const correction = center - LISTEN_LEAD_MS
+      return { state: 'decided', offsetMs: Math.abs(correction) < LISTEN_MIN_CORRECTION_MS ? 0 : Math.round(correction / 10) * 10,
+        measuredDeltaMs: Math.round(center), spreadMs: Math.round(median(values.map(value => Math.abs(value - center)))!), ...base }
+    }
+    // A check of a saved result: a few lines at the saved offset are enough to say it still holds. A play that is
+    // off (or a file that changed) does not put its lines there, and goes on to the full rule below.
+    if (expectedDeltaMs !== undefined && Number.isFinite(expectedDeltaMs)) {
+      const near = this.deltas.filter(item => Math.abs(item.deltaMs - expectedDeltaMs) <= LISTEN_CHECK_REACH_MS)
+      if (near.length >= LISTEN_CHECK_LINES && near.filter(item => !item.repeated).length >= LISTEN_MIN_UNIQUE_LINES && near.length >= Math.ceil(lines * 0.7)) {
+        const values = near.map(item => item.deltaMs)
+        return decided(median(values)!, values)
+      }
+    }
     // Too little evidence is never a verdict. An intro, an instrumental break
     // or lines cut by block edges only mean that not enough was heard yet;
     // calling that "inconsistent" marked the file as bad (6 of the first 10

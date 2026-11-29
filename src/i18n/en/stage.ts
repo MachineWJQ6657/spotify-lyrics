@@ -89,6 +89,8 @@ export const STAGE: Record<string, string> = {
   '听音校准 · 歌词{direction} {amount}': 'Listening calibration · lyrics {amount} {direction}',
   '已在本机听过这首歌，并整体校正了歌词时间；可在「显示与同步」面板的「同步」里归零': 'This song was listened to on this computer and the lyric timing was corrected; reset it under “Sync” in the “Display and sync” panel',
   '正在听音校准…': 'Listening calibration…',
+  '已按先听到的几句调整：歌词{direction} {amount}。还在继续听，听够了再定下来。': 'Adjusted by the first lines heard: lyrics {amount} {direction}. Still listening; it is settled when enough was heard.',
+  '先听到的几句说歌词不用调整。还在继续听，听够了再定下来。': 'The first lines heard say the lyrics need no shift. Still listening; it is settled when enough was heard.',
   '淡入淡出的设置在这首歌播放时变了，这次播放按重新听到的时间显示：歌词{direction} {amount}。这首歌保存的校准没有改。': 'The crossfade setting changed while this song was playing, so this play follows what was heard again: lyrics {amount} {direction}. The calibration saved for the song is unchanged.',
   '淡入淡出的设置在这首歌播放时变了，这次播放重新听过：歌词不用调整。这首歌保存的校准没有改。': 'The crossfade setting changed while this song was playing and this play was heard again: the lyrics need no shift. The calibration saved for the song is unchanged.',
   '这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词{direction} {amount}。': 'Played this way the song is timed differently from usual; it follows what was heard on two earlier plays: lyrics {amount} {direction}.',

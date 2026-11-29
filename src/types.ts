@@ -98,7 +98,8 @@ export interface PlayOffset {
   timingKey: string
   offsetMs: number
   measuredDeltaMs?: number
-  because: 'fade-changed' | 'conditions'
+  /** `provisional`: what the first lines heard in a session agree on, shown at once and replaced by the session's result. */
+  because: 'fade-changed' | 'conditions' | 'provisional'
   /** Taken from what is saved for these conditions (not measured in this play). */
   savedFor?: string
 }

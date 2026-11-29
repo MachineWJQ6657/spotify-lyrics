@@ -1,5 +1,11 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.99': [
+    'Listening calibration adjusts early and settles later: once three lines agree, the lyrics of this play follow them at once while listening goes on; the result is saved when enough was heard.',
+    'Sound is handled in sliding windows: three in the first sixteen seconds, then one every eight, so every line is heard whole at least once. The recognizer runs only a little more often than before.',
+    'A check of a song that is already calibrated ends as soon as three lines sit at the saved offset.',
+    'The song decides when it is listened to: a stretch without a line to sing by the lyric times (an intro, a break) is not recognized; listening waits for the singing.'
+  ],
   '0.4.98': [
     'A lyric source sometimes puts a translation into another language where the romaji belongs (one song came with Vietnamese as its romaji). Such a row is no longer shown as it comes: a row labelled romaji has to read like the kana of the Japanese lines, or the romaji is made on this computer instead. Chinese and English translation rows are checked against their labels in the same way.',
     'Listening calibration follows how a song is played: a song that is calibrated is listened to once more when it is played in a way it has not been heard in (another crossfade setting in Spotify, or picked by hand instead of following the song before it). The same result: that way of playing is noted and not listened to again. Another result: it is used for this play only, and kept for plays of that kind once a second such play hears the same.',

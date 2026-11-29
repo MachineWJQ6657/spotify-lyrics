@@ -35,6 +35,9 @@ describe('the listened offset of the play going on', () => {
       text: '淡入淡出的设置在这首歌播放时变了，这次播放按重新听到的时间显示：歌词延后 4.40 秒。这首歌保存的校准没有改。' })
     expect(status(forPlay(0)).text).toBe('淡入淡出的设置在这首歌播放时变了，这次播放重新听过：歌词不用调整。这首歌保存的校准没有改。')
     expect(status(forPlay(-900, { because: 'conditions' })).text).toBe('这次播放听到的时间和保存的校准不同，这次按听到的显示：歌词提前 0.90 秒。下次这样播放时再听到同样的结果，就会记下来。')
+    // While a session is still listening: what its first lines agree on is said, with the session going on.
+    const early = listenStatus({ document: measured(0, { playOffset: forPlay(890, { because: 'provisional' }) }), listening: true, enabled: true, playing: true })
+    expect(early).toEqual({ action: '立即重新校准', canRun: false, text: '已按先听到的几句调整：歌词延后 0.89 秒。还在继续听，听够了再定下来。' })
     expect(status(forPlay(1100, { because: 'conditions', savedFor: 'f7e' })).text).toBe('这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词延后 1.10 秒。')
   })
 })

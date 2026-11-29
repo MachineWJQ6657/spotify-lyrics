@@ -82,7 +82,7 @@ export const STATUS: Record<string, string> = {
   '立即重新校准': 'Calibrate again',
   '立即校准': 'Calibrate now',
   '听音自动校准已关闭，打开上面的开关后可以使用。': 'Automatic listening calibration is off. Turn on the switch above to use it.',
-  '正在听这首歌，通常需要 25–60 秒。': 'Listening to this song, usually 25–60 seconds.',
+  '正在听这首歌，通常需要 15–40 秒。': 'Listening to this song, usually 15–40 seconds.',
   '演示模式下不可用。': 'Not available in demo mode.',
   '这首歌还没有同步歌词。': 'This song has no synced lyrics yet.',
   '这首歌的歌词语言暂不支持，目前支持日语、中文和英文。': 'The language of these lyrics is not supported yet. Japanese, Chinese and English are supported.',

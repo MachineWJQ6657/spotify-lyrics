@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { CtcOutput } from './ctc-tokens'
-import { alignLines, LISTEN_LEAD_MS, LyricOffsetEstimator, logSoftmax, measureWindow, median, type LineDelta, type PhoneLine } from './lyric-offset'
+import { alignLines, LISTEN_LEAD_MS, LISTEN_MAX_WINDOWS, LyricOffsetEstimator, logSoftmax, measureWindow, median, type LineDelta, type PhoneLine } from './lyric-offset'
 
 const VOCABULARY = ['<blank>', 'ka', 'na', 'shi', 'i', 'to', 'mo', 'ru', 'yo', 'sa', 'si', 'o', 'wo', 'N']
 const id = (label: string) => VOCABULARY.indexOf(label)
@@ -127,7 +127,7 @@ describe('LyricOffsetEstimator', () => {
   it('refuses a file whose lines do not share one offset', () => {
     const estimator = new LyricOffsetEstimator()
     let last = estimator.add([1, 2, 3].map(i => delta(i, i * 900)))
-    for (let window = 0; window < 7; window += 1) last = estimator.add([delta(10 + window, window % 2 ? -2000 : 3000)])
+    for (let window = 0; window < LISTEN_MAX_WINDOWS - 1; window += 1) last = estimator.add([delta(10 + window, window % 2 ? -2000 : 3000)])
     expect(last.state).toBe('inconsistent')
     expect(last.offsetMs).toBeUndefined()
   })

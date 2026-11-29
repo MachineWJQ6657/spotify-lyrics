@@ -8,6 +8,8 @@ export interface VocalCapture {
   language: string
   pcm: Float32Array
   lines: LyricLine[]
+  /** Listening calibration only: the delta an earlier play measured for these lines, when this session checks it (a few lines there settle it). */
+  expectedDeltaMs?: number
 }
 export interface VocalResult {
   decision: 'locked' | 'confirming' | 'rejected'

@@ -1,5 +1,9 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.91': [
+    'Lyrics timed word by word now get furigana too: the readings stand over the kanji and the words still light up as they are sung. When the kanji under one reading are sung separately (今日 on two beats), the reading stands over them together. The main window and the desktop lyrics both show it.',
+    'Lines that already print a reading in brackets stay as they are.'
+  ],
   '0.4.90': [
     'New: furigana. With "Kana" switched on there is now "Where kana goes" below it: choose "Over the kanji" and each reading stands right over its kanji instead of in a row of its own; "A row of its own" is how it was. The main window, the "Find lyrics" page and the desktop lyrics all follow it.',
     'Furigana takes the color of "Kana" under "Row colors". Selecting and copying lyrics copies the lyrics themselves, without the readings above them.',

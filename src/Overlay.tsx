@@ -255,7 +255,7 @@ export function Overlay() {
           {content.kind === 'title' ? <>
             <div lang={titlePresentation!.lang} className={`overlay-primary title-card ${titlePresentation!.className}`}>{content.title}</div>
             {content.subtitle && <div lang={scriptPresentation(content.subtitle).lang} className={`overlay-secondary artist ${scriptPresentation(content.subtitle).className}`}>{content.subtitle}</div>}
-          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.ruby ? <RubyText parts={line.ruby} /> : line?.text?.trim() || '♪'}</div>}
+          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.ruby ? <RubyText parts={line.ruby} positionMs={position} /> : line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.text?.trim() || '♪'}</div>}
           {content.kind !== 'title' && secondaries.map(({ track, line: sibling }) => {
             const shown = languagePresentation(track.language)
             return <div lang={shown.lang} className={`overlay-secondary ${track.kind} ${shown.className}`} key={track.id}>{sibling?.text}</div>

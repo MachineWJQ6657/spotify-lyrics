@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withFurigana, withKanaTrack } from './kana-row'
-import { READING_CLOSE, READING_MID, READING_OPEN } from './reading-marks'
+import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, rubyOverWords, withFurigana, withKanaTrack } from './kana-row'
+import { READING_CLOSE, READING_MID, READING_OPEN, rubyOfMarked } from './reading-marks'
 import { alignSecondaryTrack, visibleTracks } from './lyrics'
 import type { LyricsDocument, LyricTrack } from '../types'
 
@@ -91,8 +91,12 @@ describe('the kana row', () => {
       expect(lines[1].ruby).toBeUndefined()
       // The line prints its own reading in brackets: what was analysed is not the line.
       expect(lines[2].ruby).toBeUndefined()
-      // Timed word by word: its words are drawn one by one.
-      expect(lines[3].ruby).toBeUndefined()
+      // Timed word by word: the stretches come in the pieces of its words, and the words stay as they are.
+      expect(lines[3].ruby).toEqual([
+        { text: '夜', reading: 'よる', words: [{ text: '夜', startMs: 12_000 }] },
+        { text: 'の', words: [{ text: 'の', startMs: 12_000 }] },
+        { text: '街', reading: 'まち', words: [{ text: '街', startMs: 13_000 }] }
+      ])
       expect(lines[3].words).toHaveLength(2)
       // Nothing of the stored document is touched.
       expect(original.lines[0]).toEqual({ startMs: 0, text: '駅まで歩く' })
@@ -108,6 +112,55 @@ describe('the kana row', () => {
     it('is the document itself when no line has a reading, or the readings are for another text', () => {
       expect(withFurigana(document, original, ['駅まで歩く', 'ねえ ねえ', 'x', 'y', ''])).toBe(document)
       expect(withFurigana(document, original, readings.slice(1))).toBe(document)
+    })
+
+    describe('on a line timed word by word', () => {
+      const pieces = (parts: ReturnType<typeof rubyOverWords>) => parts?.map(part => [part.reading ?? '', ...(part.words ?? []).map(word => `${word.text}@${word.startMs}`)])
+      const drawn = (parts: ReturnType<typeof rubyOverWords>) => parts?.flatMap(part => part.words ?? []).map(word => word.text).join('')
+
+      it('puts one reading over kanji that are sung as two words', () => {
+        const words = [{ startMs: 0, text: '今' }, { startMs: 300, text: '日' }, { startMs: 600, text: 'は' }]
+        expect(pieces(rubyOverWords(rubyOfMarked(`${mark('今日', 'きょう')}は`), words))).toEqual([['きょう', '今@0', '日@300'], ['', 'は@600']])
+      })
+
+      it('draws a word that holds a reading and kana in pieces with the one time', () => {
+        const words = [{ startMs: 0, text: '駅まで' }, { startMs: 900, text: '歩いて' }]
+        expect(pieces(rubyOverWords(rubyOfMarked(`${mark('駅', 'えき')}まで${mark('歩', 'ある')}いて`), words)))
+          .toEqual([['えき', '駅@0'], ['', 'まで@0'], ['ある', '歩@900'], ['', 'いて@900']])
+      })
+
+      it('lets a reading end inside a word', () => {
+        const words = [{ startMs: 0, text: '今' }, { startMs: 300, text: '日は' }]
+        expect(pieces(rubyOverWords(rubyOfMarked(`${mark('今日', 'きょう')}は`), words))).toEqual([['きょう', '今@0', '日@300'], ['', 'は@300']])
+      })
+
+      it('draws the spaces the words have, and none that only the analysed line has', () => {
+        const spaced = [{ startMs: 0, text: ' 夜 ' }, { startMs: 500, text: 'の ' }, { startMs: 900, text: '街 ' }]
+        const parts = rubyOverWords(rubyOfMarked(`${mark('夜', 'よる')}の${mark('街', 'まち')}`), spaced)
+        expect(drawn(parts)).toBe(' 夜 の 街 ')
+        expect(parts?.filter(part => part.reading).map(part => part.text)).toEqual(['夜', '街'])
+        const close = [{ startMs: 0, text: '夜の' }, { startMs: 500, text: '街' }]
+        expect(drawn(rubyOverWords(rubyOfMarked(`${mark('夜', 'よる')}の ${mark('街', 'まち')}`), close))).toBe('夜の街')
+      })
+
+      it('keeps a look-alike radical as the word writes it', () => {
+        const radical = String.fromCharCode(0x2f92)
+        const parts = rubyOverWords(rubyOfMarked(`まだ${mark('見', 'み')}て`), [{ startMs: 0, text: 'まだ' }, { startMs: 400, text: `${radical}て` }])
+        expect(parts?.find(part => part.reading)).toEqual({ text: radical, reading: 'み', words: [{ text: radical, startMs: 400 }] })
+      })
+
+      it('is not made when the words spell something else than what was analysed', () => {
+        const read = rubyOfMarked(`はねを${mark('広', 'ひろ')}げて`)
+        expect(rubyOverWords(read, [{ startMs: 0, text: '翅（はね）を' }, { startMs: 500, text: '広げて' }])).toBeNull()
+        expect(rubyOverWords(read, [{ startMs: 0, text: 'はねを' }])).toBeNull()
+        expect(rubyOverWords(read, [{ startMs: 0, text: 'はねを広げて' }, { startMs: 500, text: 'いく' }])).toBeNull()
+        // Such a line keeps its words and gets no readings.
+        const line = { startMs: 0, text: '翅（はね）を広げて', words: [{ startMs: 0, text: '翅（はね）を' }, { startMs: 500, text: '広げて' }] }
+        const track = { ...original, lines: [line, original.lines[0]] }
+        const shown = withFurigana({ ...document, tracks: [track] }, track, [`はねを${mark('広', 'ひろ')}げて`, readings[0]])
+        expect(shown.tracks[0].lines[0]).toBe(line)
+        expect(shown.tracks[0].lines[1].ruby).toBeDefined()
+      })
     })
 
     it('makes the kana row from the same marked readings', () => {

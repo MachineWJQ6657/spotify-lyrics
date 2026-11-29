@@ -8,6 +8,10 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.4.91', date: '2026-11-28', items: [
+    '逐字歌词（一个字一个字亮起的）现在也标振假名：读音在汉字上方，字还是唱到哪里亮到哪里。一个读音下面的几个字分开唱时（比如「今日」唱成两拍），读音标在这几个字的上方。主窗口和桌面歌词都一样。',
+    '原文里已经用括号写了读音的句子仍然保持原样。'
+  ] },
   { version: '0.4.90', date: '2026-11-28', items: [
     '新增振假名：打开「假名」后，下面多了「假名的位置」，选「汉字上方」，读音就标在每个汉字的正上方，不再另起一行；选「单独一行」是原来的样子。主窗口、「查歌词」页和桌面歌词都一样。',
     '振假名的颜色跟「各行颜色」里的「假名」走。选中歌词复制时只复制歌词本身，不带上面的读音。',

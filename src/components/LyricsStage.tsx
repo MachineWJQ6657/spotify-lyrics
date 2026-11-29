@@ -46,7 +46,7 @@ const LineGroup = memo(function LineGroup({ line, language, index, active, past,
       if (window.getSelection()?.toString()) return
       onSeek!(index)
     } : undefined}>
-    <div lang={language === 'ja' ? 'ja' : language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`lyric-primary ${active ? 'karaoke-line' : ''} ${baseClass}`}>{line.words?.length ? line.words.map((word, wordIndex) => <span className={positionMs >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line.ruby ? <RubyText parts={line.ruby} /> : line.text || <Music2 size={22} />}</div>
+    <div lang={language === 'ja' ? 'ja' : language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`lyric-primary ${active ? 'karaoke-line' : ''} ${baseClass}`}>{line.ruby ? <RubyText parts={line.ruby} positionMs={positionMs} /> : line.words?.length ? line.words.map((word, wordIndex) => <span className={positionMs >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line.text || <Music2 size={22} />}</div>
     {secondary.map(({ track, line: sibling }) => {
       const shown = languagePresentation(track.language)
       return <div lang={shown.lang} className={`lyric-secondary ${track.kind} ${shown.className}`} key={track.id}>{sibling.text}</div>

@@ -189,6 +189,9 @@ const checks = {
   // 0.4.90, furigana: the analysis marks each reading on its kanji, the shown document carries them on the lines of the original, and both windows draw them over the kanji in the kana colour
   furigana: /written === ["']ruby["']/.test(main) && renderer.includes('function withFurigana(') && renderer.includes('function rubyOfMarked(') && renderer.includes('kanaAbove') && renderer.includes('"rt"')
     && /\.lyric-primary rt\s*\{[^}]*user-select:\s*none/.test(rendererCss) && /\.overlay-shell \.overlay-primary rt\s*\{[^}]*var\(--overlay-color-kana/.test(rendererCss),
+  // 0.4.91, furigana on lines timed word by word: the readings are laid over the pieces of the words, and both windows draw a line with readings before its plain words
+  furiganaOnWords: renderer.includes('function rubyOverWords(') && renderer.includes('rubyOverWords(read, line.words)') && renderer.includes('part.words.map(')
+    && /line\.ruby \? [^?]*parts: line\.ruby, positionMs \}\) : line\.words\?\.length/.test(renderer) && /line\?\.ruby \? [^?]*parts: line\.ruby, positionMs: position \}\) : line\?\.words\?\.length/.test(renderer),
   staticListeningIndicator: /\.listen-pulse\s*\{/.test(rendererCss) && !/\.listen-pulse\s*\{[^}]*animation/.test(rendererCss),
   nextTrackPrefetch: main.includes('/v1/me/player/queue') && main.includes('lyrics prefetch: next=') && main.includes('prefetched before the song change') && main.includes('rememberRomanized'),
   providerRequestBudget: main.includes('function lrclibTimelineHealthy(') && main.includes('function fetchKugouByKeyword(') && main.includes('function fetchKugouByFileHash('),

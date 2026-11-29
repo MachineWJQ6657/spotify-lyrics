@@ -16,8 +16,12 @@ export const kanaOfMarked = (marked: string) => marked.replace(MARKED, '$2')
 /** The line as it is written: the kanji without their readings. */
 export const textOfMarked = (marked: string) => marked.replace(MARKED, '$1')
 
-/** A stretch of a line: text, with the reading that goes over it when it is kanji. */
-export interface RubyPart { text: string; reading?: string }
+/**
+ * A stretch of a line: text, with the reading that goes over it when it is kanji.
+ * In a line timed word by word, `words` is the stretch in the pieces that light
+ * up one after another (lib/kana-row.ts, `rubyOverWords`).
+ */
+export interface RubyPart { text: string; reading?: string; words?: Array<{ text: string; startMs: number }> }
 
 /** The line in stretches, kanji with their readings; no stretch has a reading when the line has no kanji that could be read. */
 export function rubyOfMarked(marked: string): RubyPart[] {

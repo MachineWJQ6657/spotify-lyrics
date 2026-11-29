@@ -3,8 +3,11 @@ export type LanguageCode = 'ja' | 'romaji' | 'zh-Hans' | 'en' | string
 export interface LyricWord { text: string; startMs: number; endMs?: number }
 export interface LyricLine {
   startMs: number; endMs?: number; text: string; words?: LyricWord[]
-  /** The line in stretches with the readings that go over its kanji (furigana). Only on a document as it is shown, never stored (lib/kana-row.ts). */
-  ruby?: Array<{ text: string; reading?: string }>
+  /**
+   * The line in stretches with the readings that go over its kanji (furigana); in a line timed word by word each
+   * stretch also has the pieces that light up one after another. Only on a document as it is shown, never stored (lib/kana-row.ts).
+   */
+  ruby?: Array<{ text: string; reading?: string; words?: Array<{ text: string; startMs: number }> }>
 }
 export interface LyricTrack {
   id: string; language: LanguageCode; label: string; kind: 'original' | 'translation' | 'romanization' | 'kana'; lines: LyricLine[]; source: string

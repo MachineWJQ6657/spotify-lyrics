@@ -1,5 +1,5 @@
-import type { LyricsDocument, LyricTrack } from '../types'
-import { kanaOfMarked, rubyOfMarked } from './reading-marks'
+import type { LyricsDocument, LyricTrack, LyricWord } from '../types'
+import { kanaOfMarked, rubyOfMarked, type RubyPart } from './reading-marks'
 
 /**
  * The kana row: a Japanese lyric line as it is written in kana, shown under
@@ -44,19 +44,55 @@ export function kanaTrack(original: LyricTrack, readings: readonly string[]): Ly
 const analysed = (text: string) => text.replace(/[\u2e80-\u2fdf]/g, character => character.normalize('NFKC')).trim()
 
 /**
+ * The stretches of a line that is timed word by word, each in the pieces of
+ * the words it is made of, so the line still lights up as it is sung. The
+ * words are what such a line draws, and they stay exactly as they are: a
+ * reading that belongs to kanji of two words (今|日 sung as two) stands over
+ * both, and a word that holds more than one stretch (夜の) is drawn in as many
+ * pieces with the one time. Null when the words do not spell what was
+ * analysed; spaces do not count, the two texts keep them differently.
+ */
+export function rubyOverWords(ruby: readonly RubyPart[], words: readonly LyricWord[]): RubyPart[] | null {
+  const read = ruby.flatMap((part, index) => Array.from(part.text, character => ({ character, part: index })))
+  const stretches: Array<{ from: number; text: string; reading?: string; pieces: Array<{ text: string; startMs: number; word: number }> }> = []
+  let at = 0
+  for (const [word, { text, startMs }] of words.entries()) for (const character of text) {
+    const written = analysed(character)
+    // A space only the analysed text has is not drawn.
+    while (written && at < read.length && !read[at].character.trim()) at += 1
+    const next = read.at(at), last = stretches.at(-1)
+    let from: number
+    if (next && (written ? next.character === written : !next.character.trim())) { from = next.part; at += 1 }
+    // A space only the words have stays where it is drawn: in the stretch it stands in, or between two stretches.
+    else if (!written) from = last && (!last.reading || next?.part === last.from) ? last.from : -1
+    else return null
+    const stretch = last && last.from === from ? last : { from, text: '', reading: from < 0 ? undefined : ruby[from].reading, pieces: [] }
+    if (stretch !== last) stretches.push(stretch)
+    stretch.text += character
+    const piece = stretch.pieces.at(-1)
+    if (piece?.word === word) piece.text += character
+    else stretch.pieces.push({ text: character, startMs, word })
+  }
+  if (read.slice(at).some(({ character }) => character.trim())) return null
+  return stretches.map(({ text, reading, pieces }) => ({ text, ...(reading ? { reading } : {}), words: pieces.map(piece => ({ text: piece.text, startMs: piece.startMs })) }))
+}
+
+/**
  * The document as it is shown with furigana: each line of the original carries
- * its stretches and the readings over them. A line keeps its plain text when
- * it has no kanji to read, is timed word by word (its words are drawn one by
- * one), or prints its readings itself (翅（はね）: the analysis took the
- * brackets for the reading, so what it read is no longer the line).
+ * its stretches and the readings over them; a line timed word by word carries
+ * them in the pieces of its words (`rubyOverWords`). A line keeps what it
+ * draws now when it has no kanji to read, or prints its readings itself
+ * (翅（はね）: the analysis took the brackets for the reading, so what it read
+ * is no longer the line).
  */
 export function withFurigana(document: LyricsDocument, original: LyricTrack, readings: readonly string[]): LyricsDocument {
   if (readings.length !== original.lines.length) return document
   let any = false
   const lines = original.lines.map((line, index) => {
-    if (line.words?.length) return line
-    const ruby = rubyOfMarked(readings[index] ?? '')
-    if (!ruby.some(part => part.reading) || ruby.map(part => part.text).join('') !== analysed(line.text)) return line
+    const read = rubyOfMarked(readings[index] ?? '')
+    if (!read.some(part => part.reading)) return line
+    const ruby = line.words?.length ? rubyOverWords(read, line.words) : read.map(part => part.text).join('') === analysed(line.text) ? read : null
+    if (!ruby) return line
     any = true
     return { ...line, ruby }
   })

@@ -69,3 +69,22 @@ it('reading a saved song without a displayable row does not suggest dropping a f
   expect(html).not.toContain('拖进窗口')
   expect(html).not.toContain('重新匹配')
 })
+
+it('draws furigana on a line timed word by word, with the words lighting up under the reading', () => {
+  // A sentence written for this test, sung as 今 | 日は | 晴れ.
+  const ruby = [
+    { text: '今日', reading: 'きょう', words: [{ text: '今', startMs: 1000 }, { text: '日', startMs: 1500 }] },
+    { text: 'は', words: [{ text: 'は', startMs: 1500 }] },
+    { text: '晴', reading: 'は', words: [{ text: '晴', startMs: 2500 }] },
+    { text: 'れ', words: [{ text: 'れ', startMs: 2500 }] }
+  ]
+  const document = { trackId: 'fixture-ruby-words', tracks: [{ id: 'o', language: 'ja', label: '日本語', kind: 'original' as const, source: 'test',
+    lines: [{ startMs: 1000, text: '今日は晴れ', ruby, words: [{ startMs: 1000, text: '今' }, { startMs: 1500, text: '日は' }, { startMs: 2500, text: '晴れ' }] }] }] }
+  const html = renderToStaticMarkup(<LyricsStage document={document} positionMs={1600} enabled={['ja']} romanization={false} />)
+  expect(html).toContain('<ruby><span class="sung">今</span><span class="sung">日</span><rt>きょう</rt></ruby><span class="sung">は</span><ruby><span class="">晴</span><rt>は</rt></ruby><span class="">れ</span>')
+  // Without readings the same line is drawn word by word, as before.
+  const plain = renderToStaticMarkup(<LyricsStage document={{ ...document, tracks: [{ ...document.tracks[0], lines: [{ ...document.tracks[0].lines[0], ruby: undefined }] }] }}
+    positionMs={1600} enabled={['ja']} romanization={false} />)
+  expect(plain).toContain('<span class="sung">今</span><span class="sung">日は</span><span class="">晴れ</span>')
+  expect(plain).not.toContain('<ruby>')
+})

@@ -1,9 +1,11 @@
 import { useAppStore } from '../store/useAppStore'
-import type { ListenedOffset, LyricsDocument, PlaybackSnapshot } from '../types'
+import type { ListenedOffset, LyricsDocument, PlaybackSnapshot, PlayOffset } from '../types'
 import { acousticController } from './acoustic-controller'
 import { CaptureTimeline } from './capture-timeline'
 import { displayLyricsOffset, isConclusiveListen, listenLines, listenTimingKey } from './listened-offset'
-import { awaitsConfirmation, confirmedBy } from './listen-confirmation'
+import { awaitsConfirmation } from './listen-confirmation'
+import { conditionOffset, needsVerification, settleListen } from './listen-verification'
+import { conditionsKey, markFadeChanged, playState, subscribePlayConditions } from './play-conditions'
 import { automaticSourceOf, nextSourceToTry, sourcesVetted } from './lyrics-source'
 import { currentSessionCalibration } from './session-calibration'
 import type { ListenResult } from '../../electron/audio-sync/lyric-offset-session'
@@ -33,7 +35,11 @@ export function listenTarget(input: { playback: PlaybackSnapshot | null; lyrics:
   /** A lookup for another lyrics source is running: the timeline on screen is about to be replaced. */
   switching?: boolean
   /** The saved result was not measured during this play, so a large offset may be checked now. */
-  confirmable?: boolean }):
+  confirmable?: boolean
+  /** The song is measured, but not under this play's conditions, or the crossfade setting changed in this play (listen-verification.ts). */
+  verify?: boolean
+  /** This play was measured already and nothing was saved for the song (a play the crossfade changed in). */
+  settledThisPlay?: boolean }):
   { target: ListenTarget } | { reason: string } {
   const { playback, lyrics } = input
   if (!input.enabled) return { reason: 'disabled' }
@@ -52,7 +58,9 @@ export function listenTarget(input: { playback: PlaybackSnapshot | null; lyrics:
   if (!timingKey) return { reason: 'invalid-lines' }
   if (lyrics.listenedOffset?.timingKey === timingKey && isConclusiveListen(lyrics.listenedOffset)
     // A large offset is listened to once more on another play before it is trusted for good.
-    && !(input.confirmable && awaitsConfirmation(lyrics.listenedOffset))) return { reason: 'already-measured' }
+    && !(input.confirmable && awaitsConfirmation(lyrics.listenedOffset))
+    && !input.verify) return { reason: 'already-measured' }
+  if (input.settledThisPlay) return { reason: 'play-settled' }
   // This provider's timeline was already found inconsistent for the song (a
   // lookup may have rebuilt it with a different timing key): do not listen again.
   const shownSource = automaticSourceOf(lyrics)
@@ -71,7 +79,7 @@ function mayRestartSession(key: string) {
   return true
 }
 
-let active: { target: ListenTarget; stop: () => Promise<void> } | null = null
+let active: { target: ListenTarget; stop: () => Promise<void>; startedAt: number } | null = null
 let starting = false
 // Which song is being listened to right now, for the "listening…" hint.
 let listeningTrack: string | null = null
@@ -94,22 +102,64 @@ let unsubscribe: (() => void) | null = null
 let playSerial = 0
 const measuredInPlay = new Map<string, number>()
 
+/** The play going on, as play-conditions.ts sees it, when it is the song the store has. */
+function currentPlay() {
+  const state = playState()
+  return state && state.trackId === (useAppStore.getState().playback?.track?.id ?? null) ? state : null
+}
+const playIdOf = (state: { trackId: string; serial: number } | null) => state ? `${state.trackId}|${state.serial}` : ''
+/** When the play going on was measured (a decided result), so it is measured once, and again only after the crossfade changed. */
+let playMeasured: { id: string; at: number } | null = null
+/** What was measured for the play going on, kept here because a lookup may replace the document that shows it. */
+let playScoped: { id: string; value: PlayOffset } | null = null
+
+/**
+ * The offset of the play going on, on the document the windows read: what was
+ * measured in this play, or what is saved for plays under its conditions.
+ */
+function syncPlayOffset() {
+  const store = useAppStore.getState()
+  const document = store.lyrics
+  const play = currentPlay()
+  if (!document || !play || document.trackId !== play.trackId) return
+  const id = playIdOf(play)
+  if (playScoped && playScoped.id !== id) playScoped = null
+  const original = document.untimedOriginal ? undefined : document.tracks.find(track => track.kind === 'original')
+  const timingKey = original ? listenTimingKey(original) : null
+  let wanted: PlayOffset | null = null
+  // The listener's own offset, or their reset to zero, stands for every play.
+  if (timingKey && !document.offsetMs && document.listenedOffset?.state !== 'dismissed') {
+    wanted = playScoped?.value.timingKey === timingKey ? playScoped.value : conditionOffset(document.listenedOffset, timingKey, conditionsKey(play)) ?? null
+  }
+  store.setPlayOffset(document.trackId, wanted)
+}
+
 function currentInput() {
   const store = useAppStore.getState()
   const acoustic = acousticController.snapshot()
+  const play = currentPlay()
+  const measuredAt = play && playMeasured?.id === playIdOf(play) ? playMeasured.at : 0
+  const original = store.lyrics?.untimedOriginal ? undefined : store.lyrics?.tracks.find(track => track.kind === 'original')
+  const timingKey = original ? listenTimingKey(original) : null
   return { playback: store.playback, lyrics: store.lyrics, enabled: store.settings?.listenOffset !== false, demoMode: store.demoMode,
     manualActive: acoustic.running || acoustic.automatic || acoustic.busy,
     confirmable: Boolean(store.lyrics && measuredInPlay.get(store.lyrics.trackId) !== playSerial),
+    verify: Boolean(play && timingKey && store.lyrics?.trackId === play.trackId
+      && needsVerification({ listened: store.lyrics.listenedOffset, timingKey, key: conditionsKey(play), fadeChangedAt: play.fadeChangedAt, measuredAt })),
+    settledThisPlay: Boolean(play && measuredAt && measuredAt >= play.fadeChangedAt),
     // The pending document of a source switch has no provider revision until its lookup answers.
     switching: store.sourceSwitchToken !== null && store.sourceSwitchToken === store.lyricsRetryToken
       && store.sourceSwitchTrackId === store.lyrics?.trackId && store.lyrics?.providerRevision === undefined }
 }
 
 async function reconcile() {
+  syncPlayOffset()
   const decision = listenTarget(currentInput())
   if (active) {
     const same = 'target' in decision && decision.target.trackId === active.target.trackId && decision.target.timingKey === active.target.timingKey
-    if (!same) await active.stop()
+    // What was captured before the crossfade setting changed belongs to another clock: begin again.
+    const stale = same && (currentPlay()?.fadeChangedAt ?? 0) > active.startedAt
+    if (!same || stale) await active.stop()
     else return
   }
   if ('reason' in decision) { settleWithoutListening(decision.reason); return }
@@ -176,7 +226,7 @@ async function begin(target: ListenTarget) {
     await context?.close().catch(() => {})
     await window.syllable.audioSync.clear('listen').catch(() => {})
   }
-  active = { target, stop }
+  active = { target, stop, startedAt: Date.now() }
   // Playback can pause between the decision and this call: not a failure.
   const prepared = await window.syllable.audioSync.prepare('listen').catch(() => false)
   if (!prepared || stopped) { await stop(); return }
@@ -216,16 +266,12 @@ async function begin(target: ListenTarget) {
         if (stopped) return
         if (result.state === 'inconsistent') failed()
         if (result.state === 'decided' || result.state === 'inconsistent') {
-          const store = useAppStore.getState()
-          const previous = store.lyrics?.trackId === target.trackId ? store.lyrics.listenedOffset : undefined
           const listened: ListenedOffset = {
             timingKey: target.timingKey, state: result.state, offsetMs: result.state === 'decided' ? result.offsetMs ?? 0 : 0,
             measuredDeltaMs: result.measuredDeltaMs, spreadMs: result.spreadMs, lines: result.lines, measuredAt: Date.now() }
-          store.setListenedOffset(target.trackId, confirmedBy(previous, listened) ? { ...listened, confirmed: true } : listened)
-          measuredInPlay.set(target.trackId, playSerial)
-          if (measuredInPlay.size > 200) measuredInPlay.delete(measuredInPlay.keys().next().value!)
+          const verdict = applyListenResult(target.trackId, listened)
           await stop()
-          afterVerdict(target.trackId, result.state)
+          if (verdict) afterVerdict(target.trackId, verdict)
           return
         }
         const unusable = result.reason === 'invalid-input' || result.reason === 'no-lines' || result.reason === 'unsupported-language'
@@ -245,6 +291,32 @@ async function begin(target: ListenTarget) {
     await stop()
     giveUpUnmeasuredTrial(target.trackId, target.timingKey)
   }
+}
+
+/**
+ * A finished session for the song on now: what it means for the song's saved
+ * result and for this play (listen-verification.ts). Answers the verdict about
+ * the lyric file, when the session is one: a check of a measured file in which
+ * the lines could not be placed, or a play the crossfade setting changed in,
+ * says nothing about the file and its provider.
+ */
+function applyListenResult(trackId: string, listened: ListenedOffset): 'decided' | 'inconsistent' | null {
+  const store = useAppStore.getState()
+  const saved = store.lyrics?.trackId === trackId ? store.lyrics.listenedOffset : undefined
+  const play = currentPlay()
+  const fadeChanged = Boolean(play?.fadeChangedAt)
+  const outcome = settleListen({ saved, measured: listened, key: conditionsKey(play), fadeChanged, confirmable: measuredInPlay.get(trackId) !== playSerial })
+  if (outcome.save) store.setListenedOffset(trackId, outcome.save)
+  if (outcome.playOffset !== undefined) {
+    playScoped = outcome.playOffset && play ? { id: playIdOf(play), value: outcome.playOffset } : null
+    store.setPlayOffset(trackId, outcome.playOffset)
+  }
+  if (listened.state === 'decided' && play) playMeasured = { id: playIdOf(play), at: Date.now() }
+  measuredInPlay.set(trackId, playSerial)
+  if (measuredInPlay.size > 200) measuredInPlay.delete(measuredInPlay.keys().next().value!)
+  const hadBase = saved?.state === 'decided' && saved.timingKey === listened.timingKey
+  if (!hadBase) return fadeChanged ? null : listened.state === 'inconsistent' ? 'inconsistent' : 'decided'
+  return listened.state === 'decided' && outcome.save ? 'decided' : null
 }
 
 /**
@@ -362,6 +434,10 @@ export function relistenCurrentSong() {
   if (!track || store.demoMode || store.lyrics?.trackId !== track.id) return false
   for (const key of [...attempts.keys()]) if (key.startsWith(`${track.id}\0`)) attempts.delete(key)
   if (store.lyrics.offsetMs) store.setLyricsOffset(0)
+  // Asked for by hand: this play is measured afresh, and what it gives is the song's result.
+  playMeasured = null
+  playScoped = null
+  store.setPlayOffset(track.id, null)
   store.setListenedOffset(track.id, null)
   store.clearSourceTrials(track.id)
   void reconcile()
@@ -373,7 +449,7 @@ declare global {
     /** Set by a debugger before the page loads. Inert otherwise. */
     __syllableQa?: boolean
     /** Integration checks without audio: reach a verdict for the song on screen and read the source state. */
-    __syllableListenQa?: { verdict(state: 'decided' | 'inconsistent'): boolean; state(): unknown }
+    __syllableListenQa?: { verdict(state: 'decided' | 'inconsistent', offsetMs?: number): boolean; state(): unknown; fadeChanged(): boolean }
     /** UI checks without touching the player: put the lyric clock at a position, and read the line starts on screen. */
     __syllablePlaybackQa?: { position(positionMs: number, isPlaying?: boolean): boolean; lineStarts(): number[] }
     /** QA only (with __syllableQa): while true this window ignores the player's snapshots, so the hook above keeps the clock during real playback. */
@@ -382,14 +458,14 @@ declare global {
 }
 
 /** What listening would do with a verdict for the timeline on screen, without listening (QA only). */
-function simulateVerdict(state: 'decided' | 'inconsistent') {
+function simulateVerdict(state: 'decided' | 'inconsistent', offsetMs = 0) {
   const store = useAppStore.getState()
   const document = store.lyrics
   const original = document?.untimedOriginal ? undefined : document?.tracks.find(track => track.kind === 'original')
   const timingKey = original ? listenTimingKey(original) : null
   if (!document || !timingKey || store.playback?.track?.id !== document.trackId) return false
-  store.setListenedOffset(document.trackId, { timingKey, state, offsetMs: 0, measuredDeltaMs: 0, lines: 8, measuredAt: Date.now() })
-  afterVerdict(document.trackId, state)
+  const verdict = applyListenResult(document.trackId, { timingKey, state, offsetMs: state === 'decided' ? offsetMs : 0, measuredDeltaMs: state === 'decided' ? offsetMs : 0, lines: 8, measuredAt: Date.now() })
+  if (verdict) afterVerdict(document.trackId, verdict)
   return true
 }
 
@@ -397,14 +473,15 @@ function sourceState() {
   const document = useAppStore.getState().lyrics
   return { trackId: document?.trackId, shown: automaticSourceOf(document), preference: document?.sourcePreference ?? null, chosenBy: document?.sourceChosenBy ?? null,
     unavailable: Boolean(document?.sourceUnavailable), trials: document?.sourceTrials ?? null, available: document?.availableSources ?? null,
-    listened: document?.listenedOffset?.state ?? null, revision: document?.providerRevision ?? null, decision: currentListenDecision(true) }
+    listened: document?.listenedOffset?.state ?? null, revision: document?.providerRevision ?? null, decision: currentListenDecision(true),
+    saved: document?.listenedOffset ?? null, playOffset: document?.playOffset ?? null, play: currentPlay(), conditions: conditionsKey(currentPlay()) }
 }
 
 /** Keep the listener in step with playback, lyrics and settings. */
 export function connectListener() {
   unsubscribe?.()
   if (typeof window !== 'undefined' && window.__syllableQa) {
-    window.__syllableListenQa = { verdict: simulateVerdict, state: sourceState }
+    window.__syllableListenQa = { verdict: simulateVerdict, state: sourceState, fadeChanged: () => markFadeChanged() }
     window.__syllablePlaybackQa = {
       // Replaces the snapshot in this window only; the next real one from the player overwrites it.
       position: (positionMs, isPlaying = true) => {
@@ -427,13 +504,20 @@ export function connectListener() {
     scheduled = true
     queueMicrotask(() => { scheduled = false; void reconcile() })
   }
+  // The crossfade time Spotify is set to is learned some seconds into a song: looked at with every report.
+  let conditions = conditionsKey(playState())
   const offStore = useAppStore.subscribe((next, previous) => {
     if (next.playback?.track?.id !== previous.playback?.track?.id) playSerial += 1
-    if (next.playback?.track?.id !== previous.playback?.track?.id || next.playback?.isPlaying !== previous.playback?.isPlaying
+    const now = conditionsKey(playState())
+    const conditionsChanged = now !== conditions
+    conditions = now
+    if (next.playback?.track?.id !== previous.playback?.track?.id || next.playback?.isPlaying !== previous.playback?.isPlaying || conditionsChanged
       || next.lyrics !== previous.lyrics || next.settings?.listenOffset !== previous.settings?.listenOffset || next.demoMode !== previous.demoMode) schedule()
   })
   const offAcoustic = acousticController.subscribe(schedule)
-  unsubscribe = () => { offStore(); offAcoustic() }
+  // A play began again from the top, or the crossfade setting changed in it.
+  const offPlay = subscribePlayConditions(schedule)
+  unsubscribe = () => { offStore(); offAcoustic(); offPlay() }
   schedule()
   return () => { unsubscribe?.(); unsubscribe = null; void active?.stop() }
 }

@@ -1,3 +1,5 @@
+import { trackFitsLabel } from './track-label-check'
+import { isUserOwnedTrack } from './user-tracks'
 import { toRomaji } from 'wanakana'
 import type { LyricLine, LyricsDocument, LyricTrack } from '../types'
 import { isLyricCredit } from './lyric-metadata'
@@ -152,7 +154,11 @@ export function visibleTracks(document: LyricsDocument | null, enabled: string[]
   // Providers list supplemental tracks in whatever order they answered; show
   // them in one fixed order: original, its readings (kana, then romaji), then translations.
   const rank = (track: LyricTrack) => track.kind === 'original' ? 0 : track.kind === 'kana' ? 1 : track.kind === 'romanization' ? 2 : 3
+  const original = document.tracks.find(track => track.kind === 'original')
   return [...document.tracks].sort((left, right) => rank(left) - rank(right))
+    // What a source calls a row is a claim (lib/track-label-check.ts): a "romaji" that is a translation into another
+    // language, or a "translation" in the wrong script, is not shown. The listener's own rows are theirs.
+    .filter(track => isUserOwnedTrack(track, document) || trackFitsLabel(original, track))
     // The source-language track is the alignment anchor and must never be
     // replaced by a selected translation merely because its language toggle is
     // off. Language switches control supplemental tracks around that anchor.

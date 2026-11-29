@@ -89,6 +89,12 @@ export const STAGE: Record<string, string> = {
   '听音校准 · 歌词{direction} {amount}': 'Listening calibration · lyrics {amount} {direction}',
   '已在本机听过这首歌，并整体校正了歌词时间；可在「显示与同步」面板的「同步」里归零': 'This song was listened to on this computer and the lyric timing was corrected; reset it under “Sync” in the “Display and sync” panel',
   '正在听音校准…': 'Listening calibration…',
+  '淡入淡出的设置在这首歌播放时变了，这次播放按重新听到的时间显示：歌词{direction} {amount}。这首歌保存的校准没有改。': 'The crossfade setting changed while this song was playing, so this play follows what was heard again: lyrics {amount} {direction}. The calibration saved for the song is unchanged.',
+  '淡入淡出的设置在这首歌播放时变了，这次播放重新听过：歌词不用调整。这首歌保存的校准没有改。': 'The crossfade setting changed while this song was playing and this play was heard again: the lyrics need no shift. The calibration saved for the song is unchanged.',
+  '这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词{direction} {amount}。': 'Played this way the song is timed differently from usual; it follows what was heard on two earlier plays: lyrics {amount} {direction}.',
+  '这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词不用调整。': 'Played this way the song is timed differently from usual; it follows what was heard on two earlier plays: the lyrics need no shift.',
+  '这次播放听到的时间和保存的校准不同，这次按听到的显示：歌词{direction} {amount}。下次这样播放时再听到同样的结果，就会记下来。': 'This play was heard differently from the saved calibration and follows what was heard: lyrics {amount} {direction}. When the next play like this hears the same, it is kept.',
+  '这次播放听到的时间和保存的校准不同，这次按听到的显示：歌词不用调整。下次这样播放时再听到同样的结果，就会记下来。': 'This play was heard differently from the saved calibration and follows what was heard: the lyrics need no shift. When the next play like this hears the same, it is kept.',
   '正在听这首歌，核对歌词是否提前或延后': 'Listening to this song to check whether the lyrics are early or late',
   '歌词按 Spotify 播放进度显示': 'Lyrics follow Spotify playback progress',
 

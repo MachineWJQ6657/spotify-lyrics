@@ -62,6 +62,8 @@ export interface LyricsDocument {
   instrumental?: boolean
   /** View only, never saved: the lookup and its one automatic retry both failed and nothing is pending. */
   lookupFailed?: boolean
+  /** View-only: the listened offset of the play going on (see PlayOffset). */
+  playOffset?: PlayOffset
 }
 
 export interface ListenedOffset {
@@ -77,6 +79,28 @@ export interface ListenedOffset {
   measuredAt: number
   /** A large offset that a second play measured the same (src/lib/listen-confirmation.ts). */
   confirmed?: boolean
+  /** The conditions of the play it was measured in (src/lib/play-conditions.ts); absent on results older than 0.4.98. */
+  measuredUnder?: string
+  /** Other conditions under which a later play measured the same (src/lib/listen-verification.ts). */
+  conditions?: string[]
+  /** Conditions under which the song measures differently, seen on two plays: the offset for plays under them. */
+  byCondition?: Record<string, { offsetMs: number; measuredDeltaMs?: number }>
+  /** A different measurement seen once under some conditions (its delta), waiting for a second play to agree. */
+  pending?: Record<string, number>
+}
+
+/**
+ * A listened offset that holds for the play going on, in place of the song's
+ * saved one: the crossfade setting changed in this play, or the song measures
+ * differently under this play's conditions. Never saved with the song.
+ */
+export interface PlayOffset {
+  timingKey: string
+  offsetMs: number
+  measuredDeltaMs?: number
+  because: 'fade-changed' | 'conditions'
+  /** Taken from what is saved for these conditions (not measured in this play). */
+  savedFor?: string
 }
 
 export interface TrackInfo {

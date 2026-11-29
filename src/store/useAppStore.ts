@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import { persist, type PersistStorage, type StorageValue } from 'zustand/middleware'
 import { LIBRARY_BUDGET_CHARS, pruneLibrary } from '../lib/library-budget'
 import { mergeLibraryBackup } from '../lib/library-backup'
-import type { AppSettings, ListenedOffset, LyricLine, LyricTrack, LyricsDocument, LyricsSourceId, PlaybackSnapshot, SessionCalibration } from '../types'
+import type { AppSettings, ListenedOffset, LyricLine, LyricTrack, LyricsDocument, LyricsSourceId, PlaybackSnapshot, PlayOffset, SessionCalibration } from '../types'
 import { continuesCalibration, createSessionCalibration, currentSessionCalibration, originalTimingKey } from '../lib/session-calibration'
 import { createDemoPlayback, demoDocument } from '../data/demo'
 import { retimeLines } from '../lib/lyrics'
@@ -10,6 +10,7 @@ import { listenTimingKey } from '../lib/listened-offset'
 import { isUserOwnedTrack } from '../lib/user-tracks'
 import { overlayColorsWithSungRow } from '../lib/overlay-colors'
 import { matchedLengthOf, withReleaseDuration } from '../lib/fade-trim'
+import { notePlayback } from '../lib/play-conditions'
 
 /**
  * A user's edit of the original keeps the listening result that belonged to
@@ -69,6 +70,8 @@ interface AppState {
   setLyricsOffset(offsetMs: number): void
   /** Stores an automatic listening calibration for a song (current view and library). */
   setListenedOffset(trackId: string, value: ListenedOffset | null): void
+  /** The listened offset of the play going on, for the song on screen; not saved (types.ts, PlayOffset). */
+  setPlayOffset(trackId: string, value: PlayOffset | null): void
   deleteLibraryDocument(trackId: string): void
   /** Puts a just-deleted document back (library undo). */
   restoreLibraryDocument(document: LyricsDocument): void
@@ -209,9 +212,10 @@ const compactDocument = (document: LyricsDocument): LyricsDocument => document.t
 /** The copy that goes into the saved library: compact, and without view-only state. */
 const savedDocument = (document: LyricsDocument): LyricsDocument => {
   const compact = compactDocument(document)
-  if (!compact.lookupFailed) return compact
+  if (!compact.lookupFailed && !compact.playOffset) return compact
   const saved = { ...compact }
   delete saved.lookupFailed
+  delete saved.playOffset
   return saved
 }
 
@@ -280,6 +284,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   setDemoMode: demoMode => set(state => state.demoMode === demoMode ? state : { demoMode }),
   setPlayback: reported => set(state => {
     // Lyric matching goes by the recording's own length, which Spotify's crossfade hides (src/lib/fade-trim.ts).
+    // How this song is being played (picked or run into, the crossfade changing in it) is read from the reports as they come.
+    if (!isAuxiliaryWindow) notePlayback(reported)
     const playback = withReleaseDuration(reported, reported?.track ? matchedLengthOf(state.library[reported.track.id]) : undefined, !isAuxiliaryWindow)
     if (playback && state.playback && playback.observedAtMs < state.playback.observedAtMs && playback.track?.id === state.playback.track?.id) return state
     const sessionCalibration = continuesCalibration(state.playback, playback) ? state.sessionCalibration : null
@@ -373,6 +379,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     const document: LyricsDocument = { ...state.lyrics, offsetMs: Math.max(-30_000, Math.min(30_000, Math.round(offsetMs))), updatedAt: Date.now() }
     // Resetting to zero must also stop an automatic listened offset from applying.
     if (document.offsetMs === 0 && document.listenedOffset?.state === 'decided') document.listenedOffset = { ...document.listenedOffset, state: 'dismissed' }
+    // A manual offset, or a reset, is the listener's word for this play too.
+    delete document.playOffset
     return { sessionCalibration: null, lyrics: document, library: document.trackId === demoDocument.trackId ? state.library : putLibraryDocument(state.library, document) }
   }),
   setListenedOffset: (trackId, value) => set(state => {
@@ -387,6 +395,16 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     const base = lyrics?.trackId === trackId ? lyrics : stored ? apply(stored) : null
     if (!base) return state
     return { lyrics, library: trackId === demoDocument.trackId ? state.library : putLibraryDocument(state.library, base) }
+  }),
+  setPlayOffset: (trackId, value) => set(state => {
+    if (state.lyrics?.trackId !== trackId) return state
+    const current = state.lyrics.playOffset
+    if (!value && !current) return state
+    if (value && current && current.timingKey === value.timingKey && current.offsetMs === value.offsetMs && current.because === value.because && current.savedFor === value.savedFor) return state
+    const lyrics = { ...state.lyrics }
+    if (value) lyrics.playOffset = value
+    else delete lyrics.playOffset
+    return { lyrics }
   }),
   deleteLibraryDocument: trackId => set(state => {
     const library = { ...state.library }

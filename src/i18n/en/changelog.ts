@@ -1,5 +1,12 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.98': [
+    'A lyric source sometimes puts a translation into another language where the romaji belongs (one song came with Vietnamese as its romaji). Such a row is no longer shown as it comes: a row labelled romaji has to read like the kana of the Japanese lines, or the romaji is made on this computer instead. Chinese and English translation rows are checked against their labels in the same way.',
+    'Listening calibration follows how a song is played: a song that is calibrated is listened to once more when it is played in a way it has not been heard in (another crossfade setting in Spotify, or picked by hand instead of following the song before it). The same result: that way of playing is noted and not listened to again. Another result: it is used for this play only, and kept for plays of that kind once a second such play hears the same.',
+    'When the crossfade setting of Spotify is changed in the middle of a song, that song is listened to again at once; what is heard holds for this play only and the calibration saved for the song stays. A song heard for the first time in such a play does not get its calibration from it.',
+    'A check that could not place the lines no longer turns a calibrated song into "inconsistent".',
+    'The lyric languages in the "Display and sync" panel look as they did before.'
+  ],
   '0.4.97': [
     'The desktop lyrics take their colour from the album cover (when playing from Spotify on this computer): the lyric line shades from its own colour into the colour of the cover, and romaji, kana and furigana are in it, so each song has its own colour. A cover without a colour to speak of (black and white, grey) leaves the usual colours.',
     'New, off by default: "Sweep through the line". The part of the line already sung changes colour from the left, evenly over the time the line has, in ten steps a second.',

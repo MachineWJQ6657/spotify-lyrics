@@ -31,7 +31,14 @@ export function isConclusiveListen(listened: ListenedOffset | null | undefined):
 /** Listened offset that applies to this document's current original timing, else 0. */
 export function listenedLyricsOffset(document: LyricsDocument | null | undefined) {
   const listened = document?.listenedOffset
-  if (!document || !listened || listened.state !== 'decided' || !listened.offsetMs || document.untimedOriginal) return 0
+  if (!document || document.untimedOriginal) return 0
+  // What was measured for the play going on comes first (types.ts, PlayOffset).
+  const play = document.playOffset
+  if (play) {
+    const shown = document.tracks.find(track => track.kind === 'original')
+    if (shown && listenTimingKey(shown) === play.timingKey) return play.offsetMs
+  }
+  if (!listened || listened.state !== 'decided' || !listened.offsetMs) return 0
   const original = document.tracks.find(track => track.kind === 'original')
   return original && listenTimingKey(original) === listened.timingKey ? listened.offsetMs : 0
 }

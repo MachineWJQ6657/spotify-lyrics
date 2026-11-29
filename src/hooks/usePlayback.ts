@@ -1,3 +1,4 @@
+import { isRomanizationOf } from '../lib/romaji-check'
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { alignSecondaryTrack, detectLyricsLanguage, makeRomanizedTrack, makeTrack } from '../lib/lyrics'
@@ -165,9 +166,16 @@ const needsRomanizationRepair = (value: string) => {
   return (tokens.length >= 5 && tokens.filter(token => /^[a-z]$/i.test(token)).length >= 2) || (tokens.length === 1 && tokens[0].length > 20)
 }
 
+/** A row a source gave as romaji whose text is not the romaji of the Japanese lines (lib/romaji-check.ts). */
+export function isForeignRomanization(original: LyricTrack, romanization: LyricTrack | undefined) {
+  return Boolean(romanization && original.language === 'ja' && !isGeneratedRomanization(romanization) && isRomanizationOf(original.lines, romanization.lines) === false)
+}
+
 export function romanizationNeedsRepair(original: LyricTrack, romanization?: LyricTrack) {
   if (!romanization?.lines.length || !original.lines.length) return true
   if (isGeneratedRomanization(romanization) && romanization.generatedRomanizationRevision !== ROMANIZATION_REVISION) return true
+  // A source's row that does not read like the lines is no romaji (a translation in its place): make it here.
+  if (isForeignRomanization(original, romanization)) return true
   const covered = matchedSupplementalLineCount(original, romanization, 1600)
   return covered / original.lines.length < .96 || romanization.lines.some(line => needsRomanizationRepair(line.text)
     || line.words?.some(word => needsRomanizationRepair(word.text)))
@@ -269,7 +277,11 @@ async function romajiWithSung(texts: string[], generated: string[], sung: SungRe
 }
 
 export async function completeRomanization(original: ReturnType<typeof makeTrack>, tracks: ReturnType<typeof makeTrack>[]) {
-  const romanization = tracks.find(track => track.kind === 'romanization')
+  const given = tracks.find(track => track.kind === 'romanization')
+  // Not romaji at all: it goes, with nothing taken from it, and the romaji is made here as for a song that came without.
+  const foreign = isForeignRomanization(original, given)
+  if (foreign) tracks = tracks.filter(track => track !== given)
+  const romanization = foreign ? undefined : given
   if (romanization && !romanizationNeedsRepair(original, romanization)) return tracks
   const texts = original.lines.map(line => line.text)
   const made = await window.syllable.lyrics.romanize(texts)

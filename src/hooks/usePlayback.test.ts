@@ -27,6 +27,26 @@ describe('romanization completeness', () => {
     expect(stale.lines[0].text).toBe('mate')
   })
 
+  it('throws out a source romaji that is a translation, and makes the romaji here with nothing taken from it', async () => {
+    // Sentences written for this test; the second row is my own Vietnamese translation of them.
+    const lines = ['ゆっくりあるいていこう', 'あしたもきっとはれるだろう', 'ちいさなあかりをつけて']
+    const input: LyricTrack = { ...original, lines: lines.map((text, index) => ({ startMs: index * 3000, text })) }
+    const foreign: LyricTrack = { id: 'roma', kind: 'romanization', language: 'romaji', label: 'Romaji', source: 'LRCLIB · 精确匹配 · 内嵌罗马音拆分',
+      lines: ['Chúng ta hãy đi chậm thôi', 'Ngày mai chắc chắn trời sẽ nắng', 'Bật một ngọn đèn nhỏ'].map((text, index) => ({ startMs: index * 3000, text })) }
+    const readings = vi.fn(async () => lines)
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize: async () => ['yukkuri aruite ikou', 'ashita mo kitto hareru darou', 'chiisana akari wo tsukete'], readings } } })
+    expect(romanizationNeedsRepair(input, foreign)).toBe(true)
+    const result = await completeRomanization(input, [input, foreign])
+    const romaji = result.filter(track => track.kind === 'romanization')
+    expect(romaji).toHaveLength(1)
+    expect(romaji[0]).toMatchObject({ source: 'Kuroshiro · Kuromoji', generatedRomanizationRevision: ROMANIZATION_REVISION })
+    expect(romaji[0].lines.map(line => line.text)).toEqual(['yukkuri aruite ikou', 'ashita mo kitto hareru darou', 'chiisana akari wo tsukete'])
+    expect(romaji[0].sungReadings).toBeUndefined()
+    expect(JSON.stringify(result)).not.toContain('Ngày')
+    // What was made is good: nothing more to do.
+    expect(await completeRomanization(input, result)).toBe(result)
+  })
+
   it('does not retain stale kana-only word fragments after generating complete readings', async () => {
     const timed: LyricTrack = { ...original, lines: [{ startMs: 1000, endMs: 4000, text: '喜んで会いに行くから',
       words: [{ startMs: 1000, text: '喜んで' }, { startMs: 2000, text: '会いに' }, { startMs: 3000, text: '行くから' }] }] }

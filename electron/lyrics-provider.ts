@@ -1,3 +1,4 @@
+import { isRomanizationOf } from '../src/lib/romaji-check'
 import type { PlaybackSnapshot } from './spotify'
 import { isLyricCredit } from '../src/lib/lyric-metadata'
 import { secondaryTrackShift } from '../src/lib/secondary-shift'
@@ -297,6 +298,12 @@ export function splitEmbeddedTranslation(result: LyricsResult): LyricsResult {
     if (translation && translation !== original) translationLines.push(`${original.prefix}${translation.content}`)
     if (romanization && romanization !== original) romanizationLines.push(`${original.prefix}${romanization.content}`)
   }
+  // The second row may be a translation in a language written in Latin letters (one file carried Vietnamese):
+  // it is romaji only when it reads like the lines (src/lib/romaji-check.ts). Otherwise it is left out.
+  const romajiFits = !romanizationLines.length || isRomanizationOf(
+    explicitRomanizations.map((pair, index) => ({ startMs: index, text: pair.original.content })),
+    explicitRomanizations.map((pair, index) => ({ startMs: index, text: pair.romanization.content }))) !== false
+  if (!romajiFits) romanizationLines.length = 0
   const existing = initialAdditionalTracks
   const embedded: SupplementalLyrics[] = []
   if (translationLines.length >= 2 && !existing.some(track => track.language === 'zh-Hans' && track.kind === 'translation')) embedded.push({
@@ -305,7 +312,7 @@ export function splitEmbeddedTranslation(result: LyricsResult): LyricsResult {
   if (romanizationLines.length >= 2 && !existing.some(track => track.language === 'romaji' && track.kind === 'romanization')) embedded.push({
     language: 'romaji', label: 'Romaji', kind: 'romanization', syncedLyrics: romanizationLines.join('\n'), source: `${result.source} · 内嵌罗马音拆分`
   })
-  if (!embedded.length && !translationLines.length && !romanizationLines.length) return result
+  if (!embedded.length && !translationLines.length && !romanizationLines.length && romajiFits) return result
   return {
     ...result,
     syncedLyrics: originalLines.filter(Boolean).join('\n'),

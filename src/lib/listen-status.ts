@@ -1,6 +1,6 @@
 import type { LyricsDocument } from '../types'
 import { isConclusiveListen, listenTimingKey } from './listened-offset'
-import { shiftAmount } from './timing-status'
+import { shiftAmount, shiftDirection } from './timing-status'
 import { LYRICS_SOURCES } from './lyrics-source'
 import { currentLanguage, t, tk } from './i18n'
 import { localizeLabel } from './source-label'
@@ -65,6 +65,20 @@ export function listenStatus(input: { document: LyricsDocument | null; listening
   if (document?.offsetMs) return { text: document.offsetMs > 0
     ? t('这首歌正在使用手动校准（歌词延后 {amount}）。重新校准会改用听音结果。', { amount: shiftAmount(document.offsetMs) })
     : t('这首歌正在使用手动校准（歌词提前 {amount}）。重新校准会改用听音结果。', { amount: shiftAmount(document.offsetMs) }), action, canRun: true }
+  // The play going on has its own result (lib/listen-verification.ts): say which, and that the song's saved one stands.
+  const play = document?.playOffset && original && document.playOffset.timingKey === listenTimingKey(original) ? document.playOffset : null
+  if (play) {
+    const shift = { direction: shiftDirection(play.offsetMs), amount: shiftAmount(play.offsetMs) }
+    if (play.because === 'fade-changed') return { text: play.offsetMs
+      ? t('淡入淡出的设置在这首歌播放时变了，这次播放按重新听到的时间显示：歌词{direction} {amount}。这首歌保存的校准没有改。', shift)
+      : t('淡入淡出的设置在这首歌播放时变了，这次播放重新听过：歌词不用调整。这首歌保存的校准没有改。'), action, canRun: true }
+    if (play.savedFor) return { text: play.offsetMs
+      ? t('这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词{direction} {amount}。', shift)
+      : t('这样播放时这首歌的时间和平时不同，已按以前两次听到的结果显示：歌词不用调整。'), action, canRun: true }
+    return { text: play.offsetMs
+      ? t('这次播放听到的时间和保存的校准不同，这次按听到的显示：歌词{direction} {amount}。下次这样播放时再听到同样的结果，就会记下来。', shift)
+      : t('这次播放听到的时间和保存的校准不同，这次按听到的显示：歌词不用调整。下次这样播放时再听到同样的结果，就会记下来。'), action, canRun: true }
+  }
   if (measured?.state === 'decided' && measured.offsetMs) return { text: measured.offsetMs > 0
     ? t('已校准：歌词延后 {amount}。', { amount: shiftAmount(measured.offsetMs) })
     : t('已校准：歌词提前 {amount}。', { amount: shiftAmount(measured.offsetMs) }), action, canRun: true }

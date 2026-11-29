@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
 import { alignSecondaryTrack, detectLyricsLanguage, makeRomanizedTrack, makeTrack } from '../lib/lyrics'
-import { sungOfLine, sungReadingsOfSong, type SungReadings } from '../lib/sung-readings'
+import { standingSungReadings, sungOfLine, sungReadingsOfSong, type SungReadings } from '../lib/sung-readings'
 import type { LyricTrack, LyricsDocument, PlaybackSnapshot } from '../types'
 import { isUserOwnedTrack } from '../lib/user-tracks'
 
@@ -96,7 +96,7 @@ const sungRechecked = new Set<string>()
 // Revision 4: nan before the particle te, figures with 人 and 月 (hitori, 8 gatsu),
 // kimi at the start of a phrase, radical look-alike characters read as their kanji;
 // the kana row is made by the same rules, so the two rows agree.
-export const ROMANIZATION_REVISION = 4
+export const ROMANIZATION_REVISION = 5
 // Maps a provider context to the retry token of its one allowed automatic
 // recovery generation. Token ownership prevents a stale async continuation
 // from clearing (or re-arming) a newer generation's guard.
@@ -239,6 +239,26 @@ async function sungReadingsFrom(original: LyricTrack, provided: LyricTrack, text
   return sungReadingsOfSong(texts, marked, alignSecondaryTrack(original.lines, provided.lines).map(row => row?.text))
 }
 
+/**
+ * The sung readings a song already has, without those the reading rules have
+ * made needless since they were taken (see standingSungReadings). As they are
+ * where this build has no way to ask for the readings of the lines; an answer
+ * that fails or is not one line for each throws, and the song is completed the
+ * next time it is shown.
+ */
+async function sungReadingsStanding(texts: string[], sung: SungReadings | undefined): Promise<SungReadings | undefined> {
+  const ask = window.syllable.lyrics.readings
+  if (!sung || !ask || !texts.some(text => sungOfLine(sung, text)?.length)) return sung
+  const marked = await ask(texts)
+  if (!Array.isArray(marked) || marked.length !== texts.length) throw new Error('readings')
+  const standing: SungReadings = {}
+  texts.forEach((text, index) => {
+    const kept = standingSungReadings(marked[index], sungOfLine(sung, text))
+    if (kept.length) standing[text] = kept
+  })
+  return standing
+}
+
 /** The romaji of the lines, with the lines that have sung readings made once more with them. */
 async function romajiWithSung(texts: string[], generated: string[], sung: SungReadings | undefined) {
   const changed = [...new Set(texts.filter(text => sungOfLine(sung, text)?.length))]
@@ -254,7 +274,8 @@ export async function completeRomanization(original: ReturnType<typeof makeTrack
   const texts = original.lines.map(line => line.text)
   const made = await window.syllable.lyrics.romanize(texts)
   // A source's own romaji is about to be replaced: what it says about the kanji is kept. Romaji made here before keeps what it had.
-  const sung = romanization && !isGeneratedRomanization(romanization) ? await sungReadingsFrom(original, romanization, texts) : romanization?.sungReadings
+  const sung = romanization && !isGeneratedRomanization(romanization) ? await sungReadingsFrom(original, romanization, texts)
+    : await sungReadingsStanding(texts, romanization?.sungReadings)
   const generated = await romajiWithSung(texts, made, sung)
   if (!romanization) {
     const fallback = makeRomanizedTrack(original)

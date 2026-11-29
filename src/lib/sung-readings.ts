@@ -222,9 +222,14 @@ export function sungCandidatesOfLine(marked: string, romaji: string): SungCandid
     previousSegment = segment
   }
   const candidates: SungCandidate[] = []
+  const line = rubyOfMarked(marked).map(part => part.text).join('')
   for (const [index, { group, reading, letters: spelledWith, edge, touchesPrevious }] of heardAs.entries()) {
     if (reading === null || reading === group.reading) continue
     const kanji = Array.from(group.text).length
+    // The old attributive of a verb (晴るる, 冴ゆる), which the reading rules read by its stem: a converter reads the
+    // modern verb into it ("hareruru").
+    const follows = line.slice(group.at + group.text.length)
+    const oldVerb = kanji === 1 && ((/^る/.test(follows) && reading === `${group.reading}れ`) || (/^ゆ/.test(follows) && reading === `${group.reading}え`))
     const before = touchesPrevious ? heardAs[index - 1] : undefined, after = heardAs[index + 1]?.touchesPrevious ? heardAs[index + 1] : undefined
     const verdict: SungCandidate['verdict'] = !KANA_ONLY.test(reading) || /^[ぁぃぅぇぉゃゅょゎっんー]/.test(reading) ? 'unclear'
       // More than kanji are read with, or their own reading with words before or after it: the romaji holds more than this line.
@@ -240,7 +245,7 @@ export function sungCandidatesOfLine(marked: string, romaji: string): SungCandid
       // Their reading with one kana more: a particle or the next word's first sound, taken in.
       : group.reading.length >= 2 && reading.length > group.reading.length && (reading.startsWith(group.reading) || reading.endsWith(group.reading)) ? 'unclear'
       : !group.reading ? 'unread'
-      : TWO_WAYS.has(group.text) || evenly(reading) === evenly(group.reading) ? 'kept'
+      : TWO_WAYS.has(group.text) || oldVerb || evenly(reading) === evenly(group.reading) ? 'kept'
       : nativeOver(group.reading, reading, kanji) ? 'native'
       : 'kept'
     candidates.push({ at: group.at, kanji: group.text, own: group.reading, reading, verdict })
@@ -291,6 +296,37 @@ export function withSungReadings(marked: string, sung: readonly SungReading[] | 
     at += part.text.length
   }
   return line
+}
+
+/**
+ * What is left of a line's sung readings when the analysis reads the line as
+ * `marked`. A reading was taken against the analysis of its day; the reading
+ * rules have since learned words (騒めく, 愛おしい) and a reading kept from
+ * then would now stand over a better one. It stands where it would be taken
+ * again: on kanji the analysis still cannot read, and where the analysis still
+ * reads the borrowed way and the reading is a native word.
+ */
+export function standingSungReadings(marked: string, sung: readonly SungReading[] | undefined): SungReading[] {
+  if (!sung?.length) return []
+  const own = new Map<string, string>()
+  let at = 0
+  for (const part of rubyOfMarked(marked)) {
+    if (part.reading) own.set(`${at}:${part.text}`, part.reading)
+    else {
+      let inner = at
+      for (const run of part.text.match(HAN_RUNS) ?? []) {
+        if (HAN.test(run)) own.set(`${inner}:${run}`, '')
+        inner += run.length
+      }
+    }
+    at += part.text.length
+  }
+  return sung.filter(([start, kanji, reading]) => {
+    const mine = own.get(`${start}:${kanji}`)
+    // Kanji that are not there as one stretch take no reading anyway.
+    if (mine === undefined) return false
+    return mine === '' || (!TWO_WAYS.has(kanji) && evenly(mine) !== evenly(reading) && nativeOver(mine, reading, Array.from(kanji).length))
+  })
 }
 
 /** The sung readings of a song, under the text of the line they belong to: a line that is sung again reads the same. */

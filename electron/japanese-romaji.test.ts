@@ -148,7 +148,9 @@ describe('a line as it is written in kana', () => {
     expect(kana([read('月', 'ツキ'), read('の', 'ノ', 'ノ', '助詞')])).toBe('つきの')
     expect(kana([figure('('), read('君', 'クン'), read('を', 'ヲ', 'ヲ', '助詞'), figure(')')])).toBe('(きみを)')
     expect(kana([read('君', 'クン'), read('に', 'ニ', 'ニ', '助詞')])).toBe('きみに')
-    expect(kana([read('田中', 'タナカ'), read('君', 'クン')])).toBe('たなかくん')
+    expect(kana([{ surface_form: '田中', reading: 'タナカ', pos: '名詞', pos_detail_1: '固有名詞' }, read('君', 'クン')])).toBe('たなかくん')
+    // A common noun before it is no name.
+    expect(kana([read('全部', 'ゼンブ'), read('君', 'クン'), read('の', 'ノ', 'ノ', '助詞')])).toBe('ぜんぶきみの')
     expect(romanizeJapaneseWords([figure('1'), read('人', 'ニン')], toRomaji)).toBe('hitori')
   })
   it('takes a word named like a built-in of every object as a word', () => {
@@ -163,7 +165,7 @@ describe('a line as it is written in kana', () => {
     expect(kana([read('時々', 'トキドキ')])).toBe('ときどき')
   })
   it('keeps the kanji of a word the dictionary cannot read', () => {
-    expect(kana([read('騒'), read('めき', 'メキ', 'メキ', '動詞')])).toBe('騒めき')
+    expect(kana([read('囀'), read('り', 'リ', 'リ', '動詞')])).toBe('囀り')
     expect(kana([{ surface_form: '黄昏', reading: '*', pos: '名詞' }, read('に', 'ニ', 'ニ', '助詞')])).toBe('黄昏に')
   })
   it('gives nothing for an empty line', () => {
@@ -195,7 +197,7 @@ describe('a line with its readings marked on the kanji (furigana)', () => {
   })
 
   it('leaves a word the dictionary cannot read without a reading', () => {
-    expect(rubyOfMarked(marked([read('騒'), read('めき', 'メキ', 'メキ', '動詞')]))).toEqual([{ text: '騒めき' }])
+    expect(rubyOfMarked(marked([read('囀'), read('り', 'リ', 'リ', '動詞')]))).toEqual([{ text: '囀り' }])
   })
 
   it('is the kana line once the readings stand in place of the kanji', () => {
@@ -245,13 +247,13 @@ describe('readings the song\'s own romaji gives for kanji (sung readings)', () =
   })
 
   it('read kanji the dictionary does not know, written together with the ending they were cut from', () => {
-    const tokens = [read('森', 'モリ'), read('も', 'モ', 'モ', '助詞'), read('騒'), read('めく', 'メク', 'メク', '動詞')]
-    expect(romaji(tokens)).toBe('mori mo meku')
-    expect(romaji(tokens, [[2, '騒', 'ざわ']])).toBe('mori mo zawameku')
-    expect(kana(tokens, [[2, '騒', 'ざわ']])).toBe('もりもざわめく')
-    expect(rubyOfMarked(marked(tokens, [[2, '騒', 'ざわ']]))).toEqual([{ text: '森', reading: 'もり' }, { text: 'も' }, { text: '騒', reading: 'ざわ' }, { text: 'めく' }])
+    const tokens = [read('森', 'モリ'), read('も', 'モ', 'モ', '助詞'), read('囀'), read('る', 'ル', 'ル', '動詞')]
+    expect(romaji(tokens)).toBe('mori mo ru')
+    expect(romaji(tokens, [[2, '囀', 'さえず']])).toBe('mori mo saezuru')
+    expect(kana(tokens, [[2, '囀', 'さえず']])).toBe('もりもさえずる')
+    expect(rubyOfMarked(marked(tokens, [[2, '囀', 'さえず']]))).toEqual([{ text: '森', reading: 'もり' }, { text: 'も' }, { text: '囀', reading: 'さえず' }, { text: 'る' }])
     // A particle after such kanji is a word of its own.
-    expect(romaji([read('哀'), read('の', 'ノ', 'ノ', '助詞'), read('色', 'イロ')], [[0, '哀', 'あい']])).toBe('ai no iro')
+    expect(romaji([read('寥'), read('の', 'ノ', 'ノ', '助詞'), read('色', 'イロ')], [[0, '寥', 'りょう']])).toBe('ryou no iro')
   })
 
   it('give the iteration mark its own reading, or the sung reading of the kanji it repeats', () => {
@@ -292,5 +294,211 @@ describe('sung readings for a run of kanji the dictionary does not know', () => 
     expect(romanizeJapaneseWords(tokens, toRomaji)).toBe('no yoru')
     expect(romanizeJapaneseWords(tokens, toRomaji, 'ruby')).toBe(romanizeJapaneseWords(tokens, toRomaji, 'ruby', []))
     expect(romanizeJapaneseWords([read('騒'), read('めく', 'メク', 'メク', '動詞')], toRomaji, false, [[0, '騒', 'ざわ']])).toBe('zawameku')
+  })
+})
+
+// Sentences written for these tests, not lyrics.
+describe('words the dictionary reads another way than lyrics do', () => {
+  const read = (surface_form: string, reading?: string, pos = '名詞', pos_detail_1 = '一般'): JapaneseWord => ({ surface_form, reading, pronunciation: reading, pos, pos_detail_1 })
+  const particle = (surface_form: string, said = surface_form): JapaneseWord => ({ surface_form, reading: surface_form, pronunciation: said, pos: '助詞' })
+  const romaji = (tokens: JapaneseWord[]) => romanizeJapaneseWords(tokens, toRomaji)
+  const kana = (tokens: JapaneseWord[]) => romanizeJapaneseWords(tokens, toRomaji, true)
+  const marked = (tokens: JapaneseWord[]) => romanizeJapaneseWords(tokens, toRomaji, 'ruby')
+
+  it('read a verb the dictionary cut off from its ending, and write the two together', () => {
+    // 失くした: 失 read as the noun "shitsu", くし as an adjective.
+    const lost = [read('鍵', 'カギ'), particle('を', 'ヲ'), read('失', 'シツ'), read('くし', 'クシ', '形容詞', '自立'), read('た', 'タ', '助動詞', '*')]
+    expect(romaji(lost)).toBe('kagi wo nakushita')
+    expect(kana(lost)).toBe('かぎをなくした')
+    expect(rubyOfMarked(marked(lost))).toEqual([{ text: '鍵', reading: 'かぎ' }, { text: 'を' }, { text: '失', reading: 'な' }, { text: 'くした' }])
+    expect(romaji([read('失', 'シツ'), read('いたく', 'イタク', '形容詞', '自立'), read('ない', 'ナイ', '助動詞', '*')])).toBe('ushinaitakunai')
+    expect(romaji([read('船', 'フネ'), particle('が'), read('征', 'セイ'), read('く', 'ク', '動詞', '非自立')])).toBe('fune ga yuku')
+    expect(romaji([read('愛', 'アイ'), read('おしい', 'オシイ', '形容詞', '自立'), read('庭', 'ニワ')])).toBe('itooshii niwa')
+    expect(romaji([read('道', 'ミチ'), particle('は', 'ワ'), read('変', 'ヘン'), read('われる', 'ワレル', '動詞', '自立')])).toBe('michi wa kawareru')
+    // The noun itself, with nothing of a verb after it, stays.
+    expect(romaji([read('愛', 'アイ'), particle('を', 'ヲ'), read('知る', 'シル', '動詞', '自立')])).toBe('ai wo shiru')
+    expect(romaji([read('変', 'ヘン'), particle('な'), read('顔', 'カオ')])).toBe('hen na kao')
+  })
+
+  it('read a verb written with kanji the dictionary does not know', () => {
+    const stir = [read('森', 'モリ'), particle('が'), read('騒'), read('めく', 'メク', '動詞', '自立')]
+    expect(romaji(stir)).toBe('mori ga zawameku')
+    expect(kana(stir)).toBe('もりがざわめく')
+    expect(rubyOfMarked(marked(stir))).toEqual([{ text: '森', reading: 'もり' }, { text: 'が' }, { text: '騒', reading: 'ざわ' }, { text: 'めく' }])
+    // 揺蕩う comes as 揺 (a name), 蕩 (unknown) and う.
+    const drift = [read('舟', 'フネ'), particle('が'), read('揺', 'ユラ', '名詞', '固有名詞'), read('蕩'), read('う', 'ウ', '助動詞', '*')]
+    expect(romaji(drift)).toBe('fune ga tayutau')
+    expect(rubyOfMarked(marked(drift))).toEqual([{ text: '舟', reading: 'ふね' }, { text: 'が' }, { text: '揺蕩', reading: 'たゆた' }, { text: 'う' }])
+    expect(romaji([read('思う', 'オモウ', '動詞', '自立'), particle('が'), read('儘'), particle('に')])).toBe('omou ga mama ni')
+    // A kanji no rule names stays unread.
+    expect(kana([read('囀'), read('る', 'ル', '動詞', '自立')])).toBe('囀る')
+  })
+
+  it('read the old attributive of a verb from the noun the dictionary found', () => {
+    expect(romaji([read('流', 'ナガレ'), read('るる', 'ルル', '副詞', '一般'), read('川', 'カワ')])).toBe('nagaruru kawa')
+    expect(romaji([read('流', 'ナガレ', '動詞', '自立'), read('るる', 'ルル', '助動詞', '*'), read('川', 'カワ')])).toBe('nagaruru kawa')
+    expect(romaji([read('晴', 'ハレ'), read('る', 'ル', '助動詞', '*'), particle('の'), read('空', 'ソラ')])).toBe('haru no sora')
+    // The dictionary's own entry for the old verb, read as the modern one.
+    expect(romaji([read('流る', 'ナガレル', '動詞', '自立'), read('る', 'ル', '助動詞', '*'), read('川', 'カワ')])).toBe('nagaruru kawa')
+    expect(kana([read('流る', 'ナガレル', '動詞', '自立'), read('夜', 'ヨル')])).toBe('ながるよる')
+    expect(kana([read('流れる', 'ナガレル', '動詞', '自立')])).toBe('ながれる')
+    expect(kana([read('月', 'ツキ'), read('冴', 'サエ', '名詞', '固有名詞'), read('ゆる', 'ユル', '動詞', '自立')])).toBe('つきさゆる')
+    // Not a pronoun, not a noun whose reading does not end that way, not another word that begins the same.
+    expect(romaji([read('誰', 'ダレ', '名詞', '代名詞'), read('る', 'ル', '助動詞', '*')])).toBe('dareru')
+    expect(romaji([read('空', 'ソラ'), read('るる', 'ルル', '副詞', '一般')])).toBe('sora ruru')
+    expect(romaji([read('前', 'マエ'), read('ゆるやか', 'ユルヤカ', '名詞', '形容動詞語幹')])).toBe('mae yuruyaka')
+  })
+
+  it('read a verb as the one lyrics mean where two are written alike', () => {
+    expect(romaji([read('手', 'テ'), particle('を', 'ヲ'), read('叩け', 'ハタケ', '動詞', '自立')])).toBe('te wo tatake')
+    expect(romaji([read('雪', 'ユキ'), particle('を', 'ヲ'), read('被っ', 'コウムッ', '動詞', '自立'), particle('て')])).toBe('yuki wo kabutte')
+    expect(romaji([read('星', 'ホシ'), particle('が'), read('瞬く', 'マバタク', '動詞', '自立')])).toBe('hoshi ga matataku')
+    expect(romaji([read('瞬き', 'マバタキ', '名詞', 'サ変接続'), particle('の'), read('間', 'マ')])).toBe('mabataki no ma')
+    expect(romaji([read('上', 'ウエ'), particle('を', 'ヲ'), read('向い', 'ムカイ', '動詞', '自立'), read('て', 'テ', '助詞', '接続助詞')])).toBe('ue wo muite')
+    expect(romaji([read('向い', 'ムカイ', '動詞', '自立'), particle('に')])).toBe('mukai ni')
+    expect(romaji([read('刃', 'ハ'), particle('を', 'ヲ'), read('研い', 'ミガイ', '動詞', '自立'), read('で', 'デ', '助詞', '接続助詞')])).toBe('ha wo toide')
+    expect(romaji([read('花', 'ハナ'), particle('を', 'ヲ'), read('摘む', 'ツマム', '動詞', '自立')])).toBe('hana wo tsumu')
+    expect(romaji([read('一緒', 'イッショ'), particle('に'), read('居ら', 'オラ', '動詞', '自立'), read('れる', 'レル', '動詞', '接尾')])).toBe('issho ni irareru')
+    expect(romaji([read('家', 'イエ'), particle('に'), read('居り', 'オリ', '動詞', '自立'), read('ます', 'マス', '助動詞', '*')])).toBe('ie ni orimasu')
+  })
+
+  it('read 空く by what is empty', () => {
+    expect(romaji([read('席', 'セキ'), particle('が'), read('空く', 'スク', '動詞', '自立')])).toBe('seki ga aku')
+    expect(romaji([read('お腹', 'オナカ'), particle('が'), read('空く', 'スク', '動詞', '自立')])).toBe('onaka ga suku')
+  })
+
+  it('give a kanji read as the end of a compound its own word where there is no compound', () => {
+    const ending = (surface: string, reading: string) => read(surface, reading, '名詞', '接尾')
+    expect(romaji([read('ただ', 'タダ', '副詞'), ending('音', 'オン'), particle('を', 'ヲ'), read('聴く', 'キク', '動詞', '自立')])).toBe('tada oto wo kiku')
+    expect(romaji([read('透明', 'トウメイ'), ending('音', 'オン')])).toBe('toumei on')
+    expect(romaji([read('もう', 'モウ', '副詞'), ending('時', 'ジ'), particle('が'), read('来る', 'クル', '動詞', '自立')])).toBe('mou toki ga kuru')
+    expect(romaji([read('なん', 'ナン'), ending('時', 'ジ')])).toBe('nan ji')
+    expect(romaji([read('置き', 'オキ', '動詞', '自立'), ending('場', 'ジョウ'), particle('が'), read('ない', 'ナイ', '形容詞', '自立')])).toBe('oki ba ga nai')
+    expect(romaji([read('夏', 'ナツ'), ending('色', 'ショク'), particle('の'), read('空', 'ソラ')])).toBe('natsu iro no sora')
+    expect(romaji([read('三', 'サン', '名詞', '数'), ending('色', 'ショク')])).toBe('san shoku')
+    expect(romaji([read('花', 'ハナ'), ending('風', 'フウ')])).toBe('hana kaze')
+    expect(romaji([read('雨', 'アメ'), particle('を', 'ヲ'), read('避け', 'サケ', '動詞', '自立'), ending('風', 'フウ'), particle('に')])).toBe('ame wo sake kaze ni')
+    expect(romaji([read('こんな', 'コンナ', '連体詞'), ending('風', 'フウ'), particle('に')])).toBe('konna fuu ni')
+    // The dictionary gives the wind after そういう; after な it may be the wind.
+    expect(romaji([read('そういう', 'ソウイウ', '連体詞'), read('風', 'カゼ'), particle('に')])).toBe('souiu fuu ni')
+    expect(romaji([read('静か', 'シズカ', '名詞', '形容動詞語幹'), read('な', 'ナ', '助動詞', '*'), read('風', 'カゼ'), particle('に')])).toBe('shizukana kaze ni')
+    expect(romaji([read('酸性', 'サンセイ'), ending('雨', 'ウ')])).toBe('sansei u')
+    expect(romaji([read('蛍光', 'ケイコウ'), ending('色', 'ショク')])).toBe('keikou shoku')
+    expect(romaji([read('一人', 'ヒトリ'), ending('手', 'シュ'), particle('を', 'ヲ'), read('振る', 'フル', '動詞', '自立')])).toBe('hitori te wo furu')
+    expect(romaji([read('運転', 'ウンテン', '名詞', 'サ変接続'), ending('手', 'シュ')])).toBe('unten shu')
+    expect(romaji([read('桜', 'サクラ'), ending('雨', 'ウ')])).toBe('sakura ame')
+    expect(romaji([read('商店', 'ショウテン'), ending('街', 'ガイ')])).toBe('shouten gai')
+    expect(romaji([read('夜', 'ヨル'), ending('街', 'ガイ'), particle('を', 'ヲ'), read('歩く', 'アルク', '動詞', '自立')])).toBe('yoru machi wo aruku')
+    // The same kanji read that way as a word of its own kind is left alone.
+    expect(romaji([read('ただ', 'タダ', '副詞'), read('音', 'オン')])).toBe('tada on')
+  })
+
+  it('read 今, 大 and 小 before a noun as lyrics mean them', () => {
+    const before = (surface: string, reading: string) => read(surface, reading, '接頭詞', '名詞接続')
+    expect(romaji([before('今', 'コン'), read('窓', 'マド'), particle('を', 'ヲ'), read('開ける', 'アケル', '動詞', '自立')])).toBe('ima mado wo akeru')
+    expect(romaji([before('今', 'コン'), read('世紀', 'セイキ')])).toBe('kon seiki')
+    expect(romaji([before('大', 'ダイ'), read('泣き', 'ナキ')])).toBe('oo naki')
+    expect(romaji([before('大', 'ダイ'), read('失敗', 'シッパイ')])).toBe('dai shippai')
+    expect(romaji([before('大', 'ダイ'), read('嫌い', 'キライ')])).toBe('dai kirai')
+    expect(romaji([before('小', 'ショウ'), read('窓', 'マド')])).toBe('ko mado')
+    expect(romaji([before('小', 'ショウ'), read('宇宙', 'ウチュウ')])).toBe('shou uchuu')
+  })
+
+  it('read a figure with its counter, and 何にも', () => {
+    const figure = (surface: string, reading?: string) => read(surface, reading, '名詞', '数')
+    const counter = (surface: string, reading: string) => read(surface, reading, '名詞', '接尾')
+    expect(romaji([figure('一', 'イチ'), counter('歩', 'ホ'), read('前', 'マエ'), particle('へ', 'エ')])).toBe('ippo mae e')
+    expect(rubyOfMarked(marked([figure('一', 'イチ'), counter('歩', 'ホ')]))).toEqual([{ text: '一歩', reading: 'いっぽ' }])
+    expect(romaji([figure('何', 'ナン'), figure('千', 'セン'), counter('回', 'カイ')])).toBe('nanzen kai')
+    expect(romaji([figure('20'), counter('分', 'フン')])).toBe('20 pun')
+    expect(romaji([figure('5'), counter('分', 'フン')])).toBe('5 fun')
+    expect(romaji([figure('十', 'ジュウ'), counter('分', 'フン'), particle('だ')])).toBe('juubun da')
+    expect(romaji([read('四', 'ヨン'), read('六', 'ロク'), counter('時', 'ジ'), counter('中', 'チュウ')])).toBe('shirokujichuu')
+    expect(romaji([read('何', 'ナニ', '名詞', '代名詞'), particle('に'), particle('も'), read('ない', 'ナイ', '形容詞', '自立')])).toBe('nan ni mo nai')
+    expect(romaji([read('何', 'ナニ', '名詞', '代名詞'), particle('に'), read('なる', 'ナル', '動詞', '自立')])).toBe('nani ni naru')
+  })
+
+  it('read 側 as the place beside someone, and as a side where a side is named', () => {
+    const side = read('側', 'ガワ')
+    expect(romaji([read('君', 'キミ'), particle('の'), side, particle('に')])).toBe('kimi no soba ni')
+    expect(romaji([side, particle('に'), read('い', 'イ', '動詞', '自立'), read('て', 'テ', '助詞', '接続助詞')])).toBe('soba ni ite')
+    expect(romaji([read('ずっと', 'ズット', '副詞'), side, particle('に')])).toBe('zutto soba ni')
+    expect(romaji([read('向こう', 'ムコウ'), read('側', 'ガワ', '名詞', '接尾'), particle('へ', 'エ')])).toBe('mukou gawa e')
+    expect(romaji([read('待つ', 'マツ', '動詞', '自立'), side, particle('の'), read('話', 'ハナシ')])).toBe('matsu gawa no hanashi')
+    expect(romaji([read('右', 'ミギ'), read('側', 'ガワ', '名詞', '接尾')])).toBe('migi gawa')
+  })
+
+  it('read 金, 朝 and 笑 as the words they are, not as names', () => {
+    expect(romaji([read('金', 'キム', '名詞', '固有名詞'), particle('が'), read('ない', 'ナイ', '形容詞', '自立')])).toBe('kane ga nai')
+    expect(romaji([read('金', 'キン'), particle('に'), read('なら', 'ナラ', '動詞', '自立'), read('ない', 'ナイ', '助動詞', '*')])).toBe('kane ni naranai')
+    expect(romaji([read('金', 'キン'), particle('の'), read('指輪', 'ユビワ')])).toBe('kin no yubiwa')
+    expect(romaji([read('朝', 'チョウ', '名詞', '固有名詞'), read('目', 'メ'), particle('が'), read('覚める', 'サメル', '動詞', '自立')])).toBe('asa me ga sameru')
+    expect(kana([read('正義', 'マサヨシ', '名詞', '固有名詞')])).toBe('せいぎ')
+    expect(kana([read('奴', 'ヤッコ')])).toBe('やつ')
+  })
+
+  it('give the kana row, the furigana and the romaji the same reading', () => {
+    const lines: JapaneseWord[][] = [
+      [read('鍵', 'カギ'), particle('を', 'ヲ'), read('失', 'シツ'), read('くし', 'クシ', '形容詞', '自立'), read('た', 'タ', '助動詞', '*')],
+      [read('森', 'モリ'), particle('が'), read('騒'), read('めく', 'メク', '動詞', '自立')],
+      [read('夏', 'ナツ'), read('色', 'ショク', '名詞', '接尾'), particle('の'), read('空', 'ソラ')],
+      [read('今', 'コン', '接頭詞', '名詞接続'), read('窓', 'マド')],
+      [read('一', 'イチ', '名詞', '数'), read('歩', 'ホ', '名詞', '接尾')]
+    ]
+    for (const tokens of lines) {
+      expect(kanaOfMarked(marked(tokens))).toBe(kana(tokens))
+      expect(textOfMarked(marked(tokens))).toBe(tokens.map(token => token.surface_form).join(''))
+      expect(toRomaji(kana(tokens)).replace(/\s/g, '')).toBe(romaji(tokens).replace(/\s/g, ''))
+    }
+  })
+
+  it('leave the words that only look like the ones the rules name', () => {
+    const verb = (surface: string, reading: string) => read(surface, reading, '動詞', '自立')
+    // 敵 the noun, 愛 before another word, 飛沫 before one, 着 the counter, 悟 the name.
+    expect(romaji([read('敵', 'テキ'), particle('って'), read('誰', 'ダレ', '名詞', '代名詞')])).toBe('tekitte dare')
+    expect(romaji([read('敵', 'テキ'), verb('い', 'イ'), read('ない', 'ナイ', '助動詞', '*')])).toBe('teki inai')
+    expect(romaji([read('敵', 'テキ'), read('わ', 'ワ', '助詞', '終助詞'), read('ない', 'ナイ', '形容詞', '自立')])).toBe('kanawanai')
+    expect(romaji([read('愛', 'アイ'), verb('おしえ', 'オシエ'), read('て', 'テ', '助詞', '接続助詞')])).toBe('ai oshiete')
+    expect(romaji([read('飛沫', 'シブキ'), verb('かかる', 'カカル')])).toBe('shibuki kakaru')
+    expect(romaji([read('飛沫', 'シブキ'), read('く', 'ク', '動詞', '非自立'), read('波', 'ナミ')])).toBe('shibuku nami')
+    expect(romaji([read('一', 'イチ', '名詞', '数'), read('着', 'チャク', '名詞', '接尾'), read('いくら', 'イクラ', '副詞')])).toBe('ichi chaku ikura')
+    expect(romaji([read('悟', 'サトル', '名詞', '固有名詞'), read('さん', 'サン', '名詞', '接尾')])).toBe('satoru san')
+    // おる stays where it is おる; 彷徨く is its own verb; a fool is not clowning.
+    expect(romaji([read('誰', 'ダレ', '名詞', '代名詞'), particle('も'), verb('居ら', 'オラ'), read('ず', 'ズ', '助動詞', '*')])).toBe('dare mo orazu')
+    expect(romaji([read('街', 'マチ'), particle('を', 'ヲ'), verb('彷徨く', 'ウロツク')])).toBe('machi wo urotsuku')
+    expect(romaji([verb('彷徨い', 'ウロツイ'), read('て', 'テ', '助詞', '接続助詞')])).toBe('urotsuite')
+    expect(romaji([verb('彷徨い', 'ウロツイ'), read('ながら', 'ナガラ', '助詞', '接続助詞')])).toBe('samayoi nagara')
+    expect(kana([read('戯け者', 'タワケモノ')])).toBe('たわけもの')
+    // Harm is 被る as "koumuru".
+    expect(romaji([read('損害', 'ソンガイ'), particle('を', 'ヲ'), verb('被る', 'コウムル')])).toBe('songai wo koumuru')
+    // 何にも before a verb that takes に; 金 that is gold; the name Kim before さん; France after a kanji.
+    expect(romaji([read('何', 'ナニ', '名詞', '代名詞'), particle('に'), particle('も'), verb('なれ', 'ナレ'), read('ない', 'ナイ', '助動詞', '*')])).toBe('nani ni mo narenai')
+    expect(romaji([read('金', 'キン'), particle('も'), read('銀', 'ギン'), particle('も')])).toBe('kin mo gin mo')
+    expect(romaji([read('金', 'キン'), particle('を', 'ヲ'), verb('掘る', 'ホル')])).toBe('kin wo horu')
+    expect(romaji([read('金', 'キム', '名詞', '固有名詞'), read('さん', 'サン', '名詞', '接尾')])).toBe('kimu san')
+    expect(romaji([read('神', 'カミ'), particle('か'), read('仏', 'フツ', '名詞', '固有名詞'), particle('か')])).toBe('kami ka hotoke ka')
+    expect(kana([read('日', 'ニチ'), read('仏', 'フツ', '名詞', '固有名詞')])).toBe('にちふつ')
+    // Thirty minutes, and a person on someone's mind.
+    expect(romaji([read('三', 'サン', '名詞', '数'), read('十', 'ジュウ', '名詞', '数'), read('分', 'フン', '名詞', '接尾')])).toBe('san juu pun')
+    expect(romaji([read('あの', 'アノ', '連体詞'), read('ひと', 'ヒト'), read('気', 'キ'), particle('に'), verb('なる', 'ナル')])).toBe('ano hito ki ni naru')
+    expect(romaji([read('ひと', 'ヒト'), read('気', 'キ'), particle('の'), read('ない', 'ナイ', '形容詞', '自立'), read('道', 'ミチ')])).toBe('hitoke no nai michi')
+    // A side stays a side.
+    const side = read('側', 'ガワ')
+    expect(romaji([read('右', 'ミギ'), particle('の'), side])).toBe('migi no gawa')
+    expect(romaji([read('私', 'ワタシ'), particle('の'), side, particle('から')])).toBe('watashi no gawa kara')
+    expect(romaji([read('相手', 'アイテ'), particle('の'), side, particle('に'), verb('立つ', 'タツ')])).toBe('aite no gawa ni tatsu')
+    // A name in katakana keeps its "kun"; a year of school is not a small three.
+    expect(romaji([read('タロウ', 'タロウ'), read('君', 'クン', '名詞', '接尾')])).toBe('tarou kun')
+    expect(romaji([read('小', 'ショウ', '接頭詞', '名詞接続'), read('三', 'サン', '名詞', '数')])).toBe('shou san')
+    // A stomach is empty as "suita" even where the dictionary reads "aita".
+    expect(romaji([read('お腹', 'オナカ'), particle('が'), verb('空い', 'アイ'), read('た', 'タ', '助動詞', '*')])).toBe('onaka ga suita')
+  })
+
+  it('write an ending that is itself unfinished together with what completes it', () => {
+    expect(romaji([read('嫌', 'イヤ'), read('え', 'エ', '動詞', '自立'), read('ない', 'ナイ', '形容詞', '自立')])).toBe('kiraenai')
+    expect(romaji([read('薪', 'マキ'), particle('を', 'ヲ'), read('焚'), read('べ', 'ベ', '名詞'), read('て', 'テ', '助詞', '格助詞')])).toBe('maki wo kubete')
+    // A finished ending takes nothing more.
+    expect(romaji([read('柔', 'ヤワラ'), read('い', 'イ', '動詞', '非自立'), particle('の'), particle('か')])).toBe('yawai no ka')
+    expect(romaji([read('船', 'フネ'), particle('が'), read('征', 'セイ'), read('く', 'ク', '動詞', '非自立'), particle('の'), particle('は', 'ワ')])).toBe('fune ga yuku no wa')
   })
 })

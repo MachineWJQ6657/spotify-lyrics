@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LyricsDocument } from '../types'
 import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withFurigana, withKanaTrack, type ShownKana } from '../lib/kana-row'
-import { sungOfLine, withSungReadings } from '../lib/sung-readings'
+import { standingSungReadings, sungOfLine, withSungReadings } from '../lib/sung-readings'
 
 /** Readings this window already has, by the lyric text they belong to: a song shown again has its row at once. */
 const made = new Map<string, readonly string[]>()
@@ -70,7 +70,7 @@ export function useKanaRow(document: LyricsDocument | null, enabled: readonly st
   // How the song's own romaji read some of the kanji (kept with the romaji track): those readings stand over the analysis's.
   const sung = useMemo(() => document?.tracks.find(track => track.kind === 'romanization')?.sungReadings, [document])
   const analysed = ready ?? kept
-  const readings = useMemo(() => analysed && sung ? analysed.map((marked, index) => withSungReadings(marked, sungOfLine(sung, texts[index]))) : analysed, [analysed, sung, texts])
+  const readings = useMemo(() => analysed && sung ? analysed.map((marked, index) => withSungReadings(marked, standingSungReadings(marked, sungOfLine(sung, texts[index])))) : analysed, [analysed, sung, texts])
   return useMemo(() => {
     if (!document || !original || !readings) return document
     if (above) return withFurigana(document, original, readings)

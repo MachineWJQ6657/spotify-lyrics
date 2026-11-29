@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { READING_CLOSE, READING_MID, READING_OPEN, rubyOfMarked } from './reading-marks'
-import { sungCandidatesOfLine, sungOfLine, sungReadingsOfLine, sungReadingsOfSong, sungText, withSungReadings } from './sung-readings'
+import { standingSungReadings, sungCandidatesOfLine, sungOfLine, sungReadingsOfLine, sungReadingsOfSong, sungText, withSungReadings } from './sung-readings'
 
 const mark = (kanji: string, reading: string) => `${READING_OPEN}${kanji}${READING_MID}${reading}${READING_CLOSE}`
 const verdicts = (marked: string, romaji: string) => sungCandidatesOfLine(marked, romaji).map(candidate => `${candidate.kanji}:${candidate.reading}=${candidate.verdict}`)
@@ -164,5 +164,35 @@ describe('the sung readings of a song', () => {
   })
   it('is empty when the romaji reads the song as the analysis does', () => {
     expect(sungReadingsOfSong(['君の声'], [`${mark('君', 'きみ')}の${mark('声', 'こえ')}`], ['ki mi no ko e'])).toEqual({})
+  })
+})
+
+describe('a verb in its old attributive form', () => {
+  it('keeps the stem the reading rules gave it against a converter that reads the modern verb', () => {
+    expect(sungReadingsOfLine(`${mark('空', 'そら')}は${mark('晴', 'は')}るる`, 'so ra wa ha re ru ru')).toEqual([])
+    expect(sungReadingsOfLine(`${mark('月', 'つき')}${mark('冴', 'さ')}ゆる`, 'tsu ki sa e yu ru')).toEqual([])
+    // Another verb whose one kana the romaji makes two is still heard.
+    expect(sungReadingsOfLine(`${mark('足', 'あし')}を${mark('留', 'と')}める`, 'a shi wo to do me ru')).toEqual([[2, '留', 'とど']])
+  })
+})
+
+describe('sung readings taken under earlier reading rules', () => {
+  it('stand where the analysis still cannot read the kanji, or still reads them the borrowed way', () => {
+    expect(standingSungReadings(`${mark('森', 'もり')}も囀る`, [[2, '囀', 'さえず']])).toEqual([[2, '囀', 'さえず']])
+    expect(standingSungReadings(`あの${mark('夜', 'よる')}${mark('君', 'くん')}が`, [[3, '君', 'きみ']])).toEqual([[3, '君', 'きみ']])
+    expect(standingSungReadings(`${mark('他人', 'たにん')}の${mark('庭', 'にわ')}`, [[0, '他人', 'ひと']])).toEqual([[0, '他人', 'ひと']])
+  })
+  it('give way where the analysis now reads the kanji itself', () => {
+    // Read by a rule since: the same reading needs no record, another one was a converter's guess at kanji then unread.
+    expect(standingSungReadings(`${mark('森', 'もり')}も${mark('騒', 'ざわ')}めく`, [[2, '騒', 'ざわ']])).toEqual([])
+    expect(standingSungReadings(`${mark('森', 'もり')}も${mark('騒', 'ざわ')}めく`, [[2, '騒', 'そう']])).toEqual([])
+    expect(standingSungReadings(`あの${mark('夜', 'よる')}${mark('君', 'きみ')}が`, [[3, '君', 'きみ']])).toEqual([])
+    // A native reading of the analysis is not replaced by another one.
+    expect(standingSungReadings(`${mark('箱', 'はこ')}を${mark('開', 'あ')}けて`, [[2, '開', 'ひら']])).toEqual([])
+  })
+  it('leave out a reading whose kanji are not at that place, and are nothing without readings', () => {
+    expect(standingSungReadings(`あの${mark('夜', 'よる')}${mark('君', 'くん')}が`, [[2, '君', 'きみ']])).toEqual([])
+    expect(standingSungReadings(`あの${mark('夜', 'よる')}`, undefined)).toEqual([])
+    expect(standingSungReadings(`あの${mark('夜', 'よる')}`, [])).toEqual([])
   })
 })

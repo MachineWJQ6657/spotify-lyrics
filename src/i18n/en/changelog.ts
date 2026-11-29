@@ -1,5 +1,11 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.93': [
+    'A set of new rules for reading Japanese; the kana row, furigana and the romaji row change together. Words the dictionary cut in the middle are read as whole words: 失くす as "nakusu" (it was "shitsu kusu"), 愛おしい as "itooshii", 征く as "yuku", 彷徨う as "samayou". Spellings the dictionary does not know have readings now: 騒めく, 揺蕩う, 取り憑く, 儘 and others.',
+    'A kanji that was taken for the end of a compound and read the Chinese-derived way is read as the word it is on its own: "iro" in 夏色, "ima" in 今 空の下, "toki" in もう時が, "ba" in 踏み場. 君の側に is "soba"; 向こう側 stays "gawa".',
+    'Figures with their counters: 一歩 is "ippo", 何千回 "nanzen kai", 20分 "pun". The old attributive forms 流るる and 晴るる are "nagaruru" and "haruru".',
+    'For Japanese songs already in the library the romaji is made again on this computer under the new rules the next time they are shown; no new lookup.'
+  ],
   '0.4.92': [
     'Kana and romaji readings now take the romaji that comes with the lyrics into account: where the analysis read kanji the Chinese-derived way and the source writes a native word, the source is followed. 今 read as "kon" becomes "ima", 色 read as "shoku" becomes "iro", and a line that sings 他人 as "hito" is marked that way. Kanji the analysis could not read (騒 of 騒めく) get their reading. The kana row, furigana and the romaji row change together.',
     'Japanese songs already saved in the library are looked up once more the next time they play, to get these readings; each song once.'

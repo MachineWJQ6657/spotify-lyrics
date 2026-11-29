@@ -51,4 +51,20 @@ runDictionary('real Japanese dictionary worker', () => {
     expect(rubyOfMarked(marked[0])[0]).toEqual({ text: '明日', reading: 'あした' })
     expect((await romanizeLines(lines))[0]).toMatch(/^ashita wa eki made iku$/i)
   }, 60_000)
+
+  it('reads the words the dictionary cuts or reads another way than lyrics do', async () => {
+    clearRomanizedLineCache()
+    // Sentences written for this test, not lyrics.
+    const lines = ['鍵を失くした', '船は海へ征く', '森が騒めく', '愛おしい庭', '一歩前へ', '君の側にいる', '手を叩け', '何にもない', '川は流るる', '星が瞬く', '舟が揺蕩う', '夏色の空']
+    const romaji = await romanizeLines(lines)
+    expect(romaji.map(line => line.toLowerCase())).toEqual(['kagi wo nakushita', 'fune wa umi e yuku', 'mori ga zawameku', 'itooshii niwa', 'ippo mae e', 'kimi no soba ni iru',
+      'te wo tatake', 'nan ni mo nai', 'kawa wa nagaruru', 'hoshi ga matataku', 'fune ga tayutau', 'natsu iro no sora'])
+    // The kana row and the furigana say the same.
+    expect(await kanaLines(lines)).toEqual(['かぎをなくした', 'ふねはうみへゆく', 'もりがざわめく', 'いとおしいにわ', 'いっぽまえへ', 'きみのそばにいる',
+      'てをたたけ', 'なんにもない', 'かわはながるる', 'ほしがまたたく', 'ふねがたゆたう', 'なついろのそら'])
+    const marked = await readingLines(lines)
+    expect(marked.map(textOfMarked)).toEqual(lines)
+    expect(rubyOfMarked(marked[0])).toEqual([{ text: '鍵', reading: 'かぎ' }, { text: 'を' }, { text: '失', reading: 'な' }, { text: 'くした' }])
+    expect(rubyOfMarked(marked[10])).toEqual([{ text: '舟', reading: 'ふね' }, { text: 'が' }, { text: '揺蕩', reading: 'たゆた' }, { text: 'う' }])
+  }, 60_000)
 })

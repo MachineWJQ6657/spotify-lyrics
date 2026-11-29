@@ -194,13 +194,31 @@ describe('what a lyric source\'s romaji says about the kanji, kept when the roma
     const stale: LyricTrack = { ...provided, source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: ROMANIZATION_REVISION - 1,
       sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] }, lines: song.lines.map(line => ({ startMs: line.startMs, text: 'old' })) }
     const romanize = vi.fn(async (lines: string[], sung?: unknown) => lines.map(() => sung ? 'ano yoru kimi ga' : 'made'))
-    const readings = vi.fn()
+    const readings = vi.fn(async () => analysed)
     vi.stubGlobal('window', { syllable: { lyrics: { romanize, readings } } })
     const tracks = await completeRomanization(song, [song, stale])
-    // Its lines are not a source's romaji any more: nothing is read off them.
-    expect(readings).not.toHaveBeenCalled()
+    // Its lines are not a source's romaji any more: nothing is read off them. The analysis still reads 君 as "kun", so the reading stands.
     expect(tracks[1]).toMatchObject({ sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] }, generatedRomanizationRevision: ROMANIZATION_REVISION,
       lines: [{ text: 'ano yoru kimi ga' }, { text: 'made' }, { text: 'ano yoru kimi ga' }] })
+  })
+
+  it('drops a reading it had once the reading rules read those kanji themselves', async () => {
+    // Taken when the analysis could not read 騒 and the source's romaji said "sou"; the rules now read 騒めく.
+    const noisy: LyricTrack = { ...song, lines: [{ startMs: 0, text: '森が騒めく' }, { startMs: 4000, text: 'あの夜君がいた' }] }
+    const stale: LyricTrack = { ...provided, source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: ROMANIZATION_REVISION - 1,
+      sungReadings: { 森が騒めく: [[2, '騒', 'そう']], あの夜君がいた: [[3, '君', 'きみ']] }, lines: noisy.lines.map(line => ({ startMs: line.startMs, text: 'old' })) }
+    const romanize = vi.fn(async (lines: string[], sung?: unknown) => lines.map(() => sung ? 'with the reading' : 'made'))
+    const readings = vi.fn(async () => [`${mark('森', 'もり')}が${mark('騒', 'ざわ')}めく`, analysed[0]])
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize, readings } } })
+    const tracks = await completeRomanization(noisy, [noisy, stale])
+    expect(tracks[1].sungReadings).toEqual({ あの夜君がいた: [[3, '君', 'きみ']] })
+    expect(romanize).toHaveBeenLastCalledWith(['あの夜君がいた'], [[[3, '君', 'きみ']]])
+    expect(tracks[1].lines.map(line => line.text)).toEqual(['made', 'with the reading'])
+    // Nothing left of a record is still a record: the song is not looked up again for one.
+    readings.mockResolvedValue([`${mark('森', 'もり')}が${mark('騒', 'ざわ')}めく`, `あの${mark('夜', 'よる')}${mark('君', 'きみ')}がいた`])
+    const none = await completeRomanization(noisy, [noisy, stale])
+    expect(none[1].sungReadings).toEqual({})
+    expect(needsSungReadings({ trackId: 'song', tracks: none, updatedAt: 1 })).toBe(false)
   })
 
   it('leaves the source\'s romaji for the next time when the readings cannot be had', async () => {

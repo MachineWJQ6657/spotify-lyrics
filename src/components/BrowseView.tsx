@@ -10,6 +10,7 @@ import { LYRICS_SOURCES, lyricsSourceIdOf } from '../lib/lyrics-source'
 import { localizeLabel, sourceLabel } from '../lib/source-label'
 import { t, tk } from '../lib/i18n'
 import { useKanaRow } from '../hooks/useKanaRow'
+import { useSavedCovers } from '../hooks/useSavedCovers'
 
 const CATALOGUE_LABEL: Record<string, string> = { lrclib: 'LRCLIB', netease: tk('网易云音乐') }
 /** Songs of the library offered before and while typing. */
@@ -47,6 +48,8 @@ function Reader({ panelButton }: { panelButton?: React.ReactNode }) {
   const document = saved ?? reading.document
   const shownDocument = useKanaRow(document ?? null, settings.enabledLanguages, settings.kanaAbove)
   const track = document?.track
+  const savedCover = useSavedCovers(savedId && !track?.coverUrl ? [savedId] : [])
+  const cover = track?.coverUrl || savedCover(savedId)
   const name = track?.name ?? reading.hit?.name ?? ''
   const artist = track?.artist ?? reading.hit?.artist ?? ''
   const album = track?.album ?? reading.hit?.album ?? ''
@@ -86,7 +89,7 @@ function Reader({ panelButton }: { panelButton?: React.ReactNode }) {
     <div className="now-header browse-reader-header">
       <div className="now-track-heading">
         <button className="browse-back" title={t('返回（Esc）')} aria-label={t('返回')} onClick={close}><ArrowLeft size={18} /></button>
-        <div className="header-cover">{track?.coverUrl ? <img src={track.coverUrl} /> : <span className="cover-initial" style={{ '--tile-hue': coverTile(name).hue } as React.CSSProperties}>{coverTile(name).initial}</span>}</div>
+        <div className="header-cover">{cover ? <img src={cover} /> : <span className="cover-initial" style={{ '--tile-hue': coverTile(name).hue } as React.CSSProperties}>{coverTile(name).initial}</span>}</div>
         <div>
           <span className="eyebrow"><Search size={12} /><span>{reading.origin === 'library' ? t('资料库里的歌词') : t('查歌词')}</span></span>
           <h1 {...scriptPresentation(name, context, original?.language)}>{name || t('未知歌曲')}</h1>
@@ -117,6 +120,7 @@ export function BrowseView({ panelButton }: {
   const typed = query.trim()
   const matchingSaved = useMemo(() => saved.filter(document => matchesLibraryQuery(document, typed)), [saved, typed])
   const input = useRef<HTMLInputElement>(null)
+  const savedCover = useSavedCovers(matchingSaved.slice(0, SAVED_SHOWN).filter(document => !document.track?.coverUrl).map(document => document.trackId))
   useEffect(() => { if (!reading) input.current?.focus() }, [reading])
   if (reading) return <Reader panelButton={panelButton} />
 
@@ -124,7 +128,6 @@ export function BrowseView({ panelButton }: {
   const failedNames = failed.map(source => t(CATALOGUE_LABEL[source] ?? source)).join(t('、'))
   const searchedThis = searchedQuery !== '' && searchedQuery === typed
   return <div className="content-page browse-page">
-    <div className="content-page-header"><span>LYRIC SEARCH</span><h1>{t('查歌词')}</h1><p>{t('不用播放也能看歌词：输入歌名或艺人搜索，或者直接打开资料库里的歌。')}</p></div>
     <form className="library-toolbar browse-toolbar" role="search" onSubmit={event => { event.preventDefault(); void search() }}>
       <label className="library-search"><Search size={14} />
         <input ref={input} value={query} onChange={event => setQuery(event.target.value)} placeholder={t('歌名、艺人，例如：夜に駆ける YOASOBI')} aria-label={t('搜索歌曲')} spellCheck={false} />
@@ -133,10 +136,11 @@ export function BrowseView({ panelButton }: {
       <button type="submit" className="browse-submit" disabled={!typed || searching}>{searching ? t('搜索中…') : t('搜索')}</button>
     </form>
 
+    {!typed && !matchingSaved.length && <p className="page-note">{t('不用播放也能看歌词：输入歌名或艺人搜索，或者直接打开资料库里的歌。')}</p>}
     {matchingSaved.length > 0 && <section className="browse-section">
       <h2>{typed ? t('资料库里的歌') : t('最近的歌')}<span>{typed && matchingSaved.length > SAVED_SHOWN ? t('前 {shown} 首，共 {total} 首', { shown: SAVED_SHOWN, total: matchingSaved.length }) : ''}</span></h2>
       <div className="library-grid">{matchingSaved.slice(0, SAVED_SHOWN).map(document => <SongRow key={document.trackId}
-        name={document.track?.name ?? document.trackId} artist={document.track?.artist ?? ''} album={document.track?.album ?? ''} cover={document.track?.coverUrl || undefined}
+        name={document.track?.name ?? document.trackId} artist={document.track?.artist ?? ''} album={document.track?.album ?? ''} cover={document.track?.coverUrl || savedCover(document.trackId)}
         tags={[t('资料库'), librarySourceTag(document)].filter(Boolean)} onOpen={() => openSaved(document)} />)}</div>
     </section>}
 

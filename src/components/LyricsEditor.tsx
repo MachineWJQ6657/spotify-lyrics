@@ -139,7 +139,7 @@ export function LyricsEditor({ positionMs }: { positionMs: number }) {
   return <div className="editor-backdrop no-drag" onMouseDown={event => { if (event.target === event.currentTarget) setEditorOpen(false) }}>
     <div className="lyrics-editor">
       <header className="editor-header">
-        <div><span>LYRICS WORKSPACE</span><h2>{t('歌词搜索与逐行校时')}</h2></div>
+        <div><h2>{t('歌词搜索与逐行校时')}</h2></div>
         <button onClick={() => setEditorOpen(false)}><X size={18} /></button>
       </header>
       <div className="editor-search">

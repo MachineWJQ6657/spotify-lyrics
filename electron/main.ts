@@ -13,6 +13,7 @@ import { enforceWindowsToolWindow, type ToolWindowStyleResult } from './windows-
 import { inspectWindowRegion } from './windows-window-region'
 import { TransportGate, type TransportBackend } from './transport-gate'
 import { createErrorLog, recentErrorEntries } from './error-log'
+import { CoverStore } from './cover-store'
 import { trayTooltipText } from './tray-tooltip'
 import { createMainWindowStateWriter, fitWindowToWorkArea, readMainWindowState } from './main-window-state'
 import { PlaybackRequestGate } from './playback-request-gate'
@@ -1620,6 +1621,22 @@ function updateTrayTooltip(track: { name?: string; artist?: string } | null | un
   tray.setToolTip(text)
 }
 
+// Small covers of the songs played here, for the library (cover-store.ts).
+const coverStore = new CoverStore(
+  () => { try { return path.join(app.getPath('userData'), 'covers') } catch { return null } },
+  dataUrl => {
+    const image = nativeImage.createFromDataURL(dataUrl)
+    return image.isEmpty() ? null : image.resize({ width: 128, quality: 'good' }).toJPEG(84)
+  })
+let coverSaveTimer: ReturnType<typeof setTimeout> | undefined
+/** A song that is still playing a few seconds after its cover arrived keeps it; songs skipped through keep none. */
+function keepCoverSoon(trackId: string, coverUrl: string) {
+  clearTimeout(coverSaveTimer)
+  coverSaveTimer = setTimeout(() => {
+    if (lastPlayback?.track?.id === trackId) void coverStore.save(trackId, coverUrl)
+  }, 6000)
+}
+
 function withoutEmbeddedCover(value: typeof lastPlayback) {
   if (!value?.track?.coverUrl.startsWith('data:image')) return value
   return { ...value, track: { ...value.track, coverUrl: '' } }
@@ -1658,7 +1675,7 @@ function broadcast(value: unknown) {
     if (track?.coverUrl.startsWith('data:image')) {
       overlayPayload = withoutEmbeddedCover(playback)
       if (lastBroadcastCoverTrackId === track.id) mainPayload = overlayPayload
-      else lastBroadcastCoverTrackId = track.id
+      else { lastBroadcastCoverTrackId = track.id; keepCoverSoon(track.id, track.coverUrl) }
     }
   } else if (value === null) {
     playbackDiagnostics.record(null)
@@ -2177,6 +2194,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     if (event.sender !== mainWindow?.webContents) return []
     return recentErrorEntries(await readFile(errorLogFile(), 'utf8').catch(() => ''))
   })
+  ipcMain.handle('library:covers', (event, trackIds: unknown) => event.sender === mainWindow?.webContents ? coverStore.read(trackIds) : {})
   ipcMain.handle('app:reveal-error-log', event => {
     if (event.sender !== mainWindow?.webContents) return false
     shell.showItemInFolder(errorLogFile())

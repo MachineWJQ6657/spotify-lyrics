@@ -11,6 +11,7 @@ import { backupFileName, parseLibraryBackup, serializeLibraryBackup } from '../l
 import { hasReadableLyrics } from '../lib/song-reader'
 import { t } from '../lib/i18n'
 import { localizeLabel } from '../lib/source-label'
+import { useSavedCovers } from '../hooks/useSavedCovers'
 
 /** Case-, width- and space-insensitive match on title, artist and album. */
 export function matchesLibraryQuery(document: Pick<LyricsDocument, 'track' | 'trackId'>, query: string) {
@@ -73,6 +74,9 @@ export function LibraryView({ mode, openEditor, onRead }: { mode: 'library' | 's
     setRemoved([])
   }
   const shown = documents.filter(document => matchesLibraryQuery(document, query))
+  // Songs played from this computer bring no cover of their own; the ones kept here are asked for.
+  const savedCover = useSavedCovers(mode === 'library' ? documents.filter(document => !document.track?.coverUrl).map(document => document.trackId) : [])
+  const coverOf = (document: LyricsDocument) => document.track?.coverUrl || savedCover(document.trackId)
   // Backup and restore of the whole library (lyrics, offsets, listening results).
   const importLibrary = useAppStore(state => state.importLibrary)
   const backupInput = useRef<HTMLInputElement>(null)
@@ -108,7 +112,7 @@ export function LibraryView({ mode, openEditor, onRead }: { mode: 'library' | 's
   </div>
 
   if (mode === 'sources') return <div className="content-page">
-    <div className="content-page-header"><span>SOURCE PIPELINE</span><h1>{t('歌词源与处理器')}</h1><p>{t('Syllable 同时查询下面几个来源，自动选出最合适的一份。想换一个来源时，在「正在播放」页点歌名右边的来源标签。')}</p></div>
+    <div className="content-page-header"><p>{t('Syllable 同时查询下面几个来源，自动选出最合适的一份。想换一个来源时，在「正在播放」页点歌名右边的来源标签。')}</p></div>
     <div className="source-card-grid">
       <article><i className="source-icon cloud"><Cloud size={19} /></i><div><strong>Spotify / Musixmatch</strong><span>{t('远程 · 原文对照')}</span></div><em>{t('需连接 Web API')}</em><p>{t('连接 Spotify Web API 后可以取得 Spotify 自带的歌词，用来核对内容和顺序。')}</p></article>
       <article><i className="source-icon cloud"><Cloud size={19} /></i><div><strong>LRCLIB Exact</strong><span>{t('远程 · 元数据查询')}</span></div><em><CheckCircle2 size={13} />{t('已启用')}</em><p>{t('按歌曲、艺人、专辑和时长精确查询。')}</p></article>
@@ -128,21 +132,22 @@ export function LibraryView({ mode, openEditor, onRead }: { mode: 'library' | 's
     return scriptPresentation(value, context, originalLanguage)
   }
   return <div className="content-page">
-    <div className="content-page-header"><span>LOCAL LIBRARY</span><h1>{t('歌词资料库')}</h1><p>{t('播放过的歌曲的歌词保存在本机，下次播放直接使用。存得太多时先清掉最久没更新的自动匹配歌词，导入和编辑过的歌词始终保留。')}</p></div>
-    {documents.length > 0 && <div className="library-toolbar">
-      <label className="library-search"><Search size={14} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('按歌名、艺人或专辑筛选')} aria-label={t('筛选资料库')} />{query && <button title={t('清除筛选')} aria-label={t('清除筛选')} onClick={() => setQuery('')}><X size={13} /></button>}</label>
-      <span>{query ? t('{shown} / {total} 首', { shown: shown.length, total: documents.length }) : t('共 {count} 首', { count: documents.length })}</span>
+    <div className="library-toolbar">
+      <h1>{t('歌词资料库')}</h1>
+      {documents.length > 0 && <span>{query ? t('{shown} / {total} 首', { shown: shown.length, total: documents.length }) : t('共 {count} 首', { count: documents.length })}</span>}
+      <i className="toolbar-gap" />
+      {documents.length > 0 && <label className="library-search"><Search size={14} /><input value={query} onChange={event => setQuery(event.target.value)} placeholder={t('按歌名、艺人或专辑筛选')} aria-label={t('筛选资料库')} />{query && <button title={t('清除筛选')} aria-label={t('清除筛选')} onClick={() => setQuery('')}><X size={13} /></button>}</label>}
       {backupControls}
-    </div>}
-    {!documents.length && <div className="library-toolbar">{backupControls}</div>}
+    </div>
     {backupMessage && <div className="library-undo" role="status"><span>{backupMessage}</span></div>}
     {removed.length > 0 && <div className="library-undo" role="status"><span>{removed.length === 1 ? t('已移除「{name}」', { name: removed[0].track?.name ?? removed[0].trackId }) : t('已移除 {count} 首歌', { count: removed.length })}</span><button onClick={undo}><Undo2 size={13} />{t('撤销')}</button></div>}
     {!documents.length ? <div className="library-empty"><BookOpen size={31} /><h3>{t('资料库还是空的')}</h3><p>{t('播放一首 Spotify 歌曲并搜索或导入歌词后，它会出现在这里。')}</p><button onClick={openEditor}><Search size={14} />{t('搜索歌词')}</button></div>
     : !shown.length ? <div className="library-empty"><Search size={28} /><h3>{t('没有匹配的歌曲')}</h3><p>{t('换个关键词试试，歌名、艺人和专辑都可以。')}</p><button onClick={() => setQuery('')}><X size={14} />{t('清除筛选')}</button></div>
     : <div className="library-grid">{shown.map(document => <article key={document.trackId}>
-      <div className="library-cover" style={document.track?.coverUrl ? undefined : { '--tile-hue': coverTile(document.track?.name).hue } as React.CSSProperties}>{document.track?.coverUrl ? <img src={document.track.coverUrl} /> : <span className="cover-initial" aria-hidden="true">{coverTile(document.track?.name).initial}</span>}</div>
-      <div className="library-copy"><strong {...libraryTrackPresentation(document, 'name')}>{document.track?.name ?? document.trackId}</strong><span><span {...libraryTrackPresentation(document, 'artist')}>{document.track?.artist ?? t('本地歌词')}</span> · {t('{count} 条轨道', { count: document.tracks.length })}</span><div>{document.tracks.map(track => <i key={track.id}>{localizeLabel(track.label)}</i>)}{librarySourceTag(document) && <i className="source-tag" title={t('歌词来源')}>{librarySourceTag(document)}</i>}{libraryTimingTag(document) && <i className="timing-tag" title={t('这首歌的歌词时间已整体校正')}>{libraryTimingTag(document)}</i>}</div></div>
+      <div className="library-cover" style={coverOf(document) ? undefined : { '--tile-hue': coverTile(document.track?.name).hue } as React.CSSProperties}>{coverOf(document) ? <img src={coverOf(document)} loading="lazy" /> : <span className="cover-initial" aria-hidden="true">{coverTile(document.track?.name).initial}</span>}</div>
+      <div className="library-copy"><strong {...libraryTrackPresentation(document, 'name')}>{document.track?.name ?? document.trackId}</strong><span {...libraryTrackPresentation(document, 'artist')}>{document.track?.artist ?? t('本地歌词')}</span><div>{document.tracks.map(track => <i key={track.id}>{localizeLabel(track.label)}</i>)}{librarySourceTag(document) && <i className="source-tag" title={t('歌词来源')}>{librarySourceTag(document)}</i>}{libraryTimingTag(document) && <i className="timing-tag" title={t('这首歌的歌词时间已整体校正')}>{libraryTimingTag(document)}</i>}</div></div>
       <div className="library-actions">{onRead && hasReadableLyrics(document) && <button title={t('查看歌词')} onClick={() => onRead(document)}><BookOpen size={14} /></button>}<button title={t('导出第一条轨道')} onClick={() => { const track = document.tracks[0]; if (track) void window.syllable.lyrics.export(`${document.track?.name ?? 'lyrics'}.${track.language}.lrc`.replace(/[<>:"/\\|?*]/g, '_'), serializeLrc(track)).catch(() => undefined) }}><Download size={14} /></button><button title={t('从资料库移除')} onClick={() => remove(document)}><Trash2 size={14} /></button></div>
     </article>)}</div>}
+    {documents.length > 0 && <p className="page-note">{t('播放过的歌曲的歌词保存在本机，下次播放直接使用。存得太多时先清掉最久没更新的自动匹配歌词，导入和编辑过的歌词始终保留。')}</p>}
   </div>
 }

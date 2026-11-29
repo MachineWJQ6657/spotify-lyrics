@@ -65,7 +65,7 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
   const trackNamePresentation = scriptPresentation(playback?.track?.name ?? '', trackContext, originalLanguage)
   const trackArtistPresentation = scriptPresentation(playback?.track?.artist ?? '', trackContext, originalLanguage)
   if (mode === 'settings') return <div className="content-page info-view">
-    <div className="content-page-header"><span>PREFERENCES</span><h1>{t('偏好设置')}</h1><p>{t('语言、字号、校准和悬浮窗外观在「显示与同步」面板里，点右上角的按钮打开。')}</p></div>
+    <div className="content-page-header"><p>{t('语言、字号、校准和悬浮窗外观在「显示与同步」面板里，点右上角的按钮打开。')}</p></div>
     <div className="status-grid">
       {/* Named in both languages on purpose: it must be findable in a language the reader does not know. i18n-ignore */}
       <article><Globe /><div><strong>界面语言 · Language</strong><span>{settings.language === 'zh' ? '中文' : settings.language === 'en' ? 'English' : '跟随系统 · Follow the system'}</span></div>{/* i18n-ignore */}
@@ -83,7 +83,7 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
 
   const status = localConnected ? t('本机 Spotify 媒体会话已连接') : connected && !demoMode ? t('Spotify Web API 已连接') : t('尚未检测到 Spotify 播放')
   return <div className="content-page info-view">
-    <div className="content-page-header"><span>HELP & DIAGNOSTICS</span><h1>{t('帮助与诊断')}</h1><p>{t('按钮没有反应时，先在这里确认播放源和快捷键状态。')}</p></div>
+    <div className="content-page-header"><p>{t('按钮没有反应时，先在这里确认播放源和快捷键状态。')}</p></div>
     <div className="diagnostic-card">
       <div className={`diagnostic-icon ${localConnected || connected ? 'online' : ''}`}><Wifi /></div>
       <div><strong>{status}</strong><span>{playback?.track ? <>{t('已识别：')}<span {...trackNamePresentation}>{playback.track.name}</span> · <span {...trackArtistPresentation}>{playback.track.artist}</span>{playback.clockDriftMs != null ? ` · ${t('内部采样差 {ms} ms', { ms: `${playback.clockDriftMs > 0 ? '+' : ''}${playback.clockDriftMs}` })}` : ''}</> : t('请打开 Spotify 桌面端并播放任意歌曲')}</span></div>

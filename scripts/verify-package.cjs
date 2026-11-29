@@ -103,6 +103,8 @@ const checks = {
   // 0.4.66: source menu notes wrap, the song title outranks the track-count chip, the menu marks a provider whose lyrics differ, the 同步 tab lists the providers listening compared, and a debugger-only hook lets the source chain be exercised without audio.
   sourceMenuPolish: /\.source-popover p\.source-popover-note\s*\{[^}]*white-space:\s*normal/.test(rendererCss) && renderer.includes('内容与自动选择的不同'),
   // 0.4.94 main window: a rail of icons (each page's name kept in its button), a flat ground instead of the album art, the display panel only when asked for, the desktop lyrics switched in the player bar.
+  // 0.4.95: the library as rows, with small covers kept by the main process for songs played here.
+  libraryRowsAndCovers: main.includes('library:covers') && /class CoverStore\b/.test(main) && renderer.includes('function useSavedCovers(') && /\.library-grid article\s*\{[^}]*height:\s*54px/.test(rendererCss) && !renderer.includes('LOCAL LIBRARY'),
   railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !rendererCss.includes('app-backdrop') && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),

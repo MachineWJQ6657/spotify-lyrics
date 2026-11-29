@@ -99,6 +99,10 @@ contextBridge.exposeInMainWorld('syllable', {
     maximize: () => ipcRenderer.invoke('window:maximize'),
     close: () => ipcRenderer.invoke('window:close')
   },
+  library: {
+    /** Small covers kept for songs played on this computer, by song id; a song without one is left out. */
+    covers: (trackIds: string[]) => ipcRenderer.invoke('library:covers', trackIds)
+  },
   app: {
     loginItem: () => ipcRenderer.invoke('app:login-item'),
     setLoginItem: (enabled: boolean) => ipcRenderer.invoke('app:set-login-item', enabled),

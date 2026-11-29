@@ -1,5 +1,8 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.96': [
+    'The blurred album art is behind the main window again (0.4.94 had made the ground a plain colour). The layout and the other changes stay.'
+  ],
   '0.4.95': [
     'The lyrics library is a compact list: about ten songs to a screen, each row naming the languages of the song, its lyric source and its timing correction at the right; the view, export and remove buttons appear when the pointer is on the row.',
     'The library and the Find lyrics page show album covers: a small copy of the cover is kept for songs played on this computer. Songs saved earlier get their cover the next time they are played.',

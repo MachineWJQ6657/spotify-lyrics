@@ -62,7 +62,7 @@ const checks = {
   timingStatusLabel: renderer.includes('正在听音校准') && renderer.includes('听音校准 · 歌词'),
   librarySearchUndo: renderer.includes('按歌名、艺人或专辑筛选') && renderer.includes('restoreLibraryDocument'),
   // 0.4.55 redesign: main-window CSS is its own chunk (app.css); the overlay keeps styles.css.
-  redesignedShell: rendererCss.includes('.panel-tabs') && renderer.includes('syllable-ui-panel-tab')
+  redesignedShell: rendererCss.includes('.app-backdrop-art') && rendererCss.includes('.panel-tabs') && renderer.includes('syllable-ui-panel-tab')
     && /\.player-bar\s*\{/.test(rendererCss) && !/\.player-bar\s*\{[^}]*backdrop-filter/.test(rendererCss),
   // An endless animation on the listening indicator kept the GPU process at ~20% while listening.
   // 0.4.57 overlay: long lines shrink to fit, title card before the first line, lyric surfaces wake at boundaries.
@@ -102,10 +102,10 @@ const checks = {
   listeningSourceGuards: renderer.includes('function automaticSourceOf(') && renderer.includes('function giveUpUnmeasuredTrial(') && renderer.includes('source-switching') && renderer.includes('reconcileAgain') && main.includes('function describeAvailableSources(') && /agrees !== false/.test(renderer),
   // 0.4.66: source menu notes wrap, the song title outranks the track-count chip, the menu marks a provider whose lyrics differ, the 同步 tab lists the providers listening compared, and a debugger-only hook lets the source chain be exercised without audio.
   sourceMenuPolish: /\.source-popover p\.source-popover-note\s*\{[^}]*white-space:\s*normal/.test(rendererCss) && renderer.includes('内容与自动选择的不同'),
-  // 0.4.94 main window: a rail of icons (each page's name kept in its button), a flat ground instead of the album art, the display panel only when asked for, the desktop lyrics switched in the player bar.
+  // 0.4.94 main window: a rail of icons (each page's name kept in its button), the display panel only when asked for, the desktop lyrics switched in the player bar. (Its flat ground was taken back in 0.4.96: the album art is behind the window again.)
   // 0.4.95: the library as rows, with small covers kept by the main process for songs played here.
   libraryRowsAndCovers: main.includes('library:covers') && /class CoverStore\b/.test(main) && renderer.includes('function useSavedCovers(') && /\.library-grid article\s*\{[^}]*height:\s*54px/.test(rendererCss) && !renderer.includes('LOCAL LIBRARY'),
-  railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !rendererCss.includes('app-backdrop') && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
+  railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),
   // 0.4.67: the lyrics and control-bar windows close only on quit (no default menu accelerators, Alt+F4 refused), close() waits for an in-flight worker stop, the control bar returns after a suppression, a reveal keeps the remembered window state, recent updates on the help page.

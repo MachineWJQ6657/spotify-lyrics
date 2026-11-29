@@ -8,6 +8,9 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.4.96', date: '2026-11-29', items: [
+    '主窗口的背景恢复成专辑封面的模糊底色（0.4.94 改成了纯色）。布局和其余改动不变。'
+  ] },
   { version: '0.4.95', date: '2026-11-29', items: [
     '歌词资料库改成紧凑的列表：一屏能看到十首左右，每行右边写着这首歌有哪些语言、歌词来源和校准情况；查看、导出、移除的按钮在鼠标移到这一行时出现。',
     '资料库和查歌词页会显示歌曲的封面：在这台电脑上播放过的歌，封面会存一张小图。以前存进资料库的歌，下次播放之后才有封面。',

@@ -1,4 +1,4 @@
-/* Syllable main window (0.4.55 redesign; 0.4.94: icon rail, flat ground, the panel on request).
+/* Syllable main window (0.4.55 redesign; 0.4.94: icon rail, the panel on request).
    Loaded only by the main window (imported from App.tsx); the overlay and its
    hover controls keep their own rules in styles.css. */
 
@@ -41,17 +41,36 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .lyrics-viewport::-webkit-scrollbar-thumb { background-color: transparent; }
 .lyrics-viewport:hover::-webkit-scrollbar-thumb { background-color: rgba(255, 255, 255, .16); }
 
-/* ---------- Shell ----------
-   A flat ground. No backdrop-filter on anything that repaints (player bar):
-   it re-blurs the window behind it on every progress tick (measured 20% GPU vs 2%). */
+/* ---------- Shell and album-art backdrop ----------
+   No backdrop-filter on anything that repaints (player bar, status chip): it
+   re-blurs the window behind it on every progress tick (measured 20% GPU vs 2%).
+   The art layer itself is static, so its blur is rasterized once.
+   (0.4.94 replaced the art with a flat ground; the listener asked for it back.) */
 .app-shell {
   position: relative; isolation: isolate; height: 100vh; overflow: hidden;
   display: grid; grid-template-rows: 36px minmax(0, 1fr) 76px;
   color: var(--sy-text); background: var(--sy-bg);
 }
+.app-backdrop {
+  position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(30, 215, 96, .16), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(40, 90, 200, .12), transparent 60%),
+    #0a0c0b;
+}
+.app-backdrop-art {
+  position: absolute; inset: -120px; background-position: center; background-size: cover;
+  filter: blur(90px) saturate(1.45) brightness(.78); will-change: transform;
+  animation: backdrop-in 900ms var(--sy-ease) both;
+}
+.app-backdrop::after {
+  content: ''; position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(8, 10, 9, .5) 0%, rgba(8, 10, 9, .66) 45%, rgba(8, 10, 9, .86) 100%);
+}
+@keyframes backdrop-in { from { opacity: 0; } to { opacity: 1; } }
 
 /* ---------- Title bar ---------- */
-.titlebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 36px; background: var(--sy-bg-2); }
+.titlebar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; height: 36px; }
 .brand { display: flex; align-items: center; gap: 8px; padding-left: 17px; color: var(--sy-text-2); font-size: 12px; font-weight: 500; letter-spacing: .01em; }
 .brand-mark { display: grid; place-items: center; }
 .version { color: var(--sy-text-3); font-size: 11px; font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -67,7 +86,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .body-grid.panel-collapsed { grid-template-columns: 56px minmax(0, 1fr); }
 
 /* ---------- Navigation rail ---------- */
-.sidebar { min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 0 12px; background: var(--sy-bg-2); }
+.sidebar { min-height: 0; display: flex; flex-direction: column; align-items: center; padding: 8px 0 12px; background: rgba(0, 0, 0, .2); }
 .sidebar nav { display: grid; gap: 4px; }
 .nav-item {
   position: relative; width: 40px; height: 40px; display: grid; place-items: center; padding: 0;
@@ -251,7 +270,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .lyric-heard-button { align-self: flex-start; margin: 10px 0 14px; }
 
 /* ---------- Settings panel ---------- */
-.settings-panel { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--sy-stroke); background: var(--sy-bg-2); }
+.settings-panel { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--sy-stroke); background: rgba(0, 0, 0, .28); }
 .panel-heading { display: flex; align-items: center; justify-content: space-between; padding: 12px 12px 6px 20px; }
 .panel-heading h2 { margin: 0; font-size: 15px; font-weight: 600; }
 .panel-heading .panel-collapse {
@@ -409,7 +428,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 /* ---------- Player bar ---------- */
 .player-bar {
   position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 26px;
-  padding: 0 22px 0 18px; border-top: 1px solid var(--sy-stroke); background: var(--sy-bg-2);
+  padding: 0 22px 0 18px; border-top: 1px solid var(--sy-stroke); background: rgba(0, 0, 0, .5);
 }
 /* The song is named in the bar on every page but its own. */
 .track-mini { width: 230px; min-width: 0; display: flex; align-items: center; gap: 12px; }
@@ -613,6 +632,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .drop-toast { position: fixed; left: 50%; bottom: 96px; z-index: 80; padding: 10px 16px; border-radius: 999px; background: #f4f6f5; color: #050605; box-shadow: 0 10px 34px rgba(0, 0, 0, .45); font-size: 13px; font-weight: 500; pointer-events: none; transform: translateX(-50%); }
 
 @media (prefers-reduced-motion: reduce) {
+  .app-backdrop-art { animation: none; }
   .lyric-group, .lyric-seek-hint, .progress-track, .switch i { transition: none; }
 }
 

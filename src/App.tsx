@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { memo, useCallback, useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
 import './app.css'
 import { localizeLabel, sourceLabel } from './lib/source-label'
 import { t, tk } from './lib/i18n'
@@ -38,6 +38,21 @@ const PANEL_KEY = 'syllable-ui-panel-collapsed'
 const readPanelCollapsed = () => { try { return localStorage.getItem(PANEL_KEY) !== '0' } catch { return true } }
 const FOCUS_KEY = 'syllable-ui-focus'
 const readFocus = () => { try { return localStorage.getItem(FOCUS_KEY) === '1' } catch { return false } }
+
+/**
+ * Blurred album art behind the whole window. The previous cover stays under
+ * the new one while it fades in, so a song change never flashes to black.
+ * A missing cover (thumbnail not delivered yet) keeps the last one.
+ */
+const Backdrop = memo(function Backdrop({ cover }: { cover?: string }) {
+  const [layers, setLayers] = useState<string[]>(() => cover ? [cover] : [])
+  useEffect(() => {
+    if (cover) setLayers(current => current[current.length - 1] === cover ? current : [...current.slice(-1), cover])
+  }, [cover])
+  return <div className="app-backdrop" aria-hidden="true">
+    {layers.map(url => <div key={url} className="app-backdrop-art" style={{ backgroundImage: `url(${JSON.stringify(url)})` }} />)}
+  </div>
+})
 
 export function App() {
   recordSurfaceRender('shell')
@@ -163,6 +178,7 @@ export function App() {
   const panelButton = <button className="header-icon header-panel" aria-pressed={!panelCollapsed} aria-label={panelCollapsed ? t('展开设置面板') : t('收起设置面板')} title={panelCollapsed ? t('显示与同步：语言、校准、悬浮窗') : t('收起设置面板')} onClick={togglePanel}><SlidersHorizontal size={16} /></button>
   const settingsView = SETTINGS_VIEWS.includes(view)
   return <div className={`app-shell view-${view}`} onDragOver={event => event.preventDefault()} onDrop={event => void importDroppedLyrics(event)} style={{ '--lyric-size': `${settings.fontSize}px` } as React.CSSProperties}>
+    <Backdrop cover={playback?.track?.coverUrl || undefined} />
     <Titlebar title={t(VIEW_TITLES[view])} />
     <div className={`body-grid ${panelCollapsed ? 'panel-collapsed' : ''} ${focusActive ? 'focus-mode' : ''}`}>
       <Sidebar active={view} onChange={setView} news={news} />

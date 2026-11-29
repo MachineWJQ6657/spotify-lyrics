@@ -223,7 +223,10 @@ export function romanizeLines(lines: string[]): Promise<string[]> {
  * needs no second dictionary, and the other way round.
  */
 export function kanaLines(lines: string[]): Promise<string[]> {
-  const remembered = (from: string[]) => from.every(line => kanaOfLines.has(line)) ? from.map(line => kanaOfLines.get(line)!) : undefined
+  // A line that is used stays remembered, like its romaji.
+  const remembered = (from: string[]) => from.every(line => kanaOfLines.has(line))
+    ? from.map(line => { const value = kanaOfLines.get(line)!; rememberKana(line, value); return value })
+    : undefined
   const ready = remembered(lines)
   if (ready) return Promise.resolve(ready)
   const snapshot = [...lines]

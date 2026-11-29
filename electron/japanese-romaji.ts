@@ -25,7 +25,7 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
   // isolated readings are wrong (一人 → イチ+ニン, 精々 → キヨシ+々). Checked
   // against NetEase's human romaji across a real 84-song playlist.
   const compounds: Record<string, string> = {
-    一人: 'ヒトリ', 二人: 'フタリ', 一回: 'イッカイ', 一度: 'イチド', 一つ: 'ヒトツ', 二つ: 'フタツ',
+    一人: 'ヒトリ', 二人: 'フタリ', '1人': 'ヒトリ', '2人': 'フタリ', '１人': 'ヒトリ', '２人': 'フタリ', 一回: 'イッカイ', 一度: 'イチド', 一つ: 'ヒトツ', 二つ: 'フタツ',
     精々: 'セイゼイ', 幽体: 'ユウタイ', 夜風: 'ヨカゼ', 一杯: 'イッパイ', 目蓋: 'マブタ', 羊雲: 'ヒツジグモ', 雨音: 'アマオト',
     疾うに: 'トウニ',
     // Single dictionary words whose lyric reading differs from IPADIC's choice.
@@ -46,14 +46,17 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
   const spell = (reading: string) => digraphs.reduce((value, [pattern, latin]) => value.replace(pattern, latin), reading)
     .replace(/([aeiou])ー/g, '$1$1')
   const demonstratives = new Set(['あんな', 'こんな', 'そんな', 'どんな'])
+  // A word of the lyrics may be named like something every object has ("constructor"): only the tables' own entries count.
+  const listed = (table: Record<string, string>, word: string) => Object.prototype.hasOwnProperty.call(table, word) ? table[word] : undefined
   const merged: JapaneseWord[] = []
   for (let index = 0; index < tokens.length; index += 1) {
     let compound: JapaneseWord | undefined
     for (let width = 3; width >= 1 && !compound; width -= 1) {
       const slice = tokens.slice(index, index + width)
       const surface = slice.map(token => token.surface_form).join('')
-      if (slice.length === width && compounds[surface]) {
-        compound = { surface_form: surface, reading: compounds[surface], pos: '名詞' }
+      const reading = slice.length === width ? listed(compounds, surface) : undefined
+      if (reading) {
+        compound = { surface_form: surface, reading, pos: '名詞' }
         index += width - 1
       }
     }
@@ -64,9 +67,14 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
   // Readings the dictionary gets wrong in lyrics, whatever the output.
   const correctedReading = (token: JapaneseWord, previous: JapaneseWord | undefined, next: JapaneseWord | undefined) => {
     if (token.surface_form === '風' && previous && demonstratives.has(previous.surface_form)) return 'フウ'
-    // 何だ/何で/何の/何て are sung "nan da", "nan de", "nan no", "nan te".
-    if (token.surface_form === '何' && /^[ダデノドテ]/.test(next?.reading ?? next?.pronunciation ?? '')) return 'ナン'
-    if (token.pos === '名詞' && standalone[token.surface_form]) return standalone[token.surface_form]
+    // 何だ/何で/何の are sung "nan da", "nan de", "nan no"; so is 何て, before the particle only
+    // (何照らす stays "nani terasu": a word that merely begins with "te").
+    if (token.surface_form === '何' && (/^[ダデノド]/.test(next?.reading ?? next?.pronunciation ?? '') || /^て/.test(next?.surface_form ?? ''))) return 'ナン'
+    // A month after a figure: 3月 is "san gatsu", not the moon.
+    if (token.surface_form === '月' && previous && /^[0-9０-９]+$/.test(previous.surface_form)) return 'ガツ'
+    // 君 opening a phrase is "kimi"; "kun" follows a name.
+    if (token.surface_form === '君' && token.reading === 'クン' && !(previous && /[\p{L}]$/u.test(previous.surface_form))) return 'キミ'
+    if (token.pos === '名詞') return listed(standalone, token.surface_form)
     return undefined
   }
   if (written) {

@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LyricsDocument } from '../types'
-import { kanaRequest, kanaSource, kanaTrack, withKanaTrack } from '../lib/kana-row'
+import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withKanaTrack, type ShownKana } from '../lib/kana-row'
 
 /** Readings this window already has, by the lyric text they belong to: a song shown again has its row at once. */
 const made = new Map<string, readonly string[]>()
 const MADE_LIMIT = 24
 const RETRY_MS = 5000
+/** A line being typed in the editor changes the text at every key: the analysis is asked for once the typing pauses. */
+const EDIT_PAUSE_MS = 700
 
 export function rememberKana(key: string, readings: readonly string[]) {
   made.delete(key)
@@ -21,10 +23,19 @@ export function forgetKana() { made.clear() }
  * song is Japanese; otherwise the document itself. The row arrives a moment
  * after the lyrics the first time (the analysis runs in the main process) and
  * the lyrics are shown without it until then.
+ *
+ * While a line of the same song is being edited, the lines that did not change
+ * keep their row and the analysis waits for a pause in the typing: each
+ * request is a whole-song job on the one dictionary the romaji and the
+ * listening analysis also wait for.
  */
 export function useKanaRow(document: LyricsDocument | null, enabled: readonly string[]): LyricsDocument | null {
   const original = useMemo(() => kanaSource(document, enabled), [document, enabled])
-  const key = useMemo(() => original ? kanaRequest(original).join('\n') : '', [original])
+  const texts = useMemo(() => original ? kanaRequest(original) : [], [original])
+  const key = useMemo(() => original ? texts.join('\n') : '', [original, texts])
+  const trackId = document?.trackId ?? ''
+  // The row shown last here, with the texts it was made for.
+  const shown = useRef<ShownKana | null>(null)
   // One more try per song when the analyser was busy.
   const [retried, setRetried] = useState({ key: '', count: 0 })
   const attempt = retried.key === key ? retried.count : 0
@@ -35,17 +46,24 @@ export function useKanaRow(document: LyricsDocument | null, enabled: readonly st
     if (!ask) return
     let current = true
     let retry: number | undefined
-    ask(kanaRequest(original)).then(readings => {
-      if (!Array.isArray(readings) || readings.length !== original.lines.length) return
-      rememberKana(key, readings)
-      if (current) setArrived(count => count + 1)
-    }).catch(() => {
-      // The analyser was busy or slow: once more a little later, then leave the song without the row.
-      if (current && attempt < 1) retry = window.setTimeout(() => setRetried({ key, count: attempt + 1 }), RETRY_MS)
-    })
-    return () => { current = false; if (retry !== undefined) window.clearTimeout(retry) }
-  }, [original, key, attempt])
-  const readings = key ? made.get(key) : undefined
+    const request = () => {
+      ask(texts).then(readings => {
+        if (!Array.isArray(readings) || readings.length !== texts.length) return
+        rememberKana(key, readings)
+        if (current) setArrived(count => count + 1)
+      }).catch(() => {
+        // The analyser was busy or slow: once more a little later, then leave the song without the row.
+        if (current && attempt < 1) retry = window.setTimeout(() => setRetried({ key, count: attempt + 1 }), RETRY_MS)
+      })
+    }
+    // Another text for the song on screen is an edit (or a new lookup of it); a new song is asked for at once.
+    const pause = shown.current?.trackId === trackId ? window.setTimeout(request, EDIT_PAUSE_MS) : (request(), undefined)
+    return () => { current = false; if (pause !== undefined) window.clearTimeout(pause); if (retry !== undefined) window.clearTimeout(retry) }
+  }, [original, texts, key, trackId, attempt])
+  const ready = key ? made.get(key) : undefined
+  useEffect(() => { if (ready && trackId) shown.current = { trackId, texts, readings: ready } }, [ready, trackId, texts])
+  const kept = useMemo(() => ready || !key ? undefined : keptKanaReadings(shown.current, trackId, texts), [ready, key, trackId, texts])
+  const readings = ready ?? kept
   return useMemo(() => {
     if (!document || !original || !readings) return document
     const track = kanaTrack(original, readings)

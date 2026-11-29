@@ -131,6 +131,32 @@ describe('a line as it is written in kana', () => {
     expect(kana([read('何', 'ナニ'), read('も', 'モ', 'モ', '助詞')])).toBe('なにも')
     expect(kana([read('精', 'キヨシ'), read('々')])).toBe('せいぜい')
   })
+  it('reads 何 as nan before the particle て only, not before a word that begins with te', () => {
+    // 0.4.87 looked at the next word's reading, so 何照らす became "nan terasu".
+    expect(kana([read('何', 'ナニ'), read('照らす', 'テラス', 'テラス', '動詞'), read('の', 'ノ', 'ノ', '助詞')])).toBe('なにてらすの')
+    expect(romanizeJapaneseWords([read('何', 'ナニ'), read('照らす', 'テラス', 'テラス', '動詞')], toRomaji)).toBe('nani terasu')
+    expect(romanizeJapaneseWords([read('何', 'ナニ'), read('的', 'テキ')], toRomaji)).toBe('nani teki')
+    expect(romanizeJapaneseWords([read('何', 'ナニ'), read('て', 'テ', 'テ', '助詞'), read('言え', 'イエ', 'イエ', '動詞')], toRomaji)).toBe('nan te ie')
+  })
+  it('reads a figure with 人 or 月, and 君 at the start of a phrase, as they are sung', () => {
+    const figure = (text: string): JapaneseWord => ({ surface_form: text, pos: '名詞' })
+    expect(kana([figure('1'), read('人', 'ニン'), read('で', 'デ', 'デ', '助詞')])).toBe('ひとりで')
+    expect(kana([figure('2'), read('人', 'ニン')])).toBe('ふたり')
+    expect(kana([figure('3'), read('人', 'ニン')])).toBe('3にん')
+    expect(kana([figure('8'), read('月', 'ツキ'), read('の', 'ノ', 'ノ', '助詞')])).toBe('8がつの')
+    expect(kana([read('月', 'ツキ'), read('の', 'ノ', 'ノ', '助詞')])).toBe('つきの')
+    expect(kana([figure('('), read('君', 'クン'), read('を', 'ヲ', 'ヲ', '助詞'), figure(')')])).toBe('(きみを)')
+    expect(kana([read('君', 'クン'), read('に', 'ニ', 'ニ', '助詞')])).toBe('きみに')
+    expect(kana([read('田中', 'タナカ'), read('君', 'クン')])).toBe('たなかくん')
+    expect(romanizeJapaneseWords([figure('1'), read('人', 'ニン')], toRomaji)).toBe('hitori')
+  })
+  it('takes a word named like a built-in of every object as a word', () => {
+    // An unknown Latin word is a noun to the dictionary; "constructor" must not find Object's own.
+    const latin = (text: string): JapaneseWord => ({ surface_form: text, pos: '名詞' })
+    expect(kana([latin('constructor'), read('の', 'ノ', 'ノ', '助詞'), read('夢', 'ユメ')])).toBe('constructorのゆめ')
+    expect(romanizeJapaneseWords([latin('toString'), read('の', 'ノ', 'ノ', '助詞'), read('夢', 'ユメ')], toRomaji)).toMatch(/^toString no yume$/)
+    expect(romanizeJapaneseWords([latin('valueOf')], toRomaji)).toBe('valueOf')
+  })
   it('repeats the reading of a single kanji for the iteration mark', () => {
     expect(kana([read('日', 'ヒ'), read('々')])).toBe('ひひ')
     expect(kana([read('時々', 'トキドキ')])).toBe('ときどき')

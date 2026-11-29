@@ -168,7 +168,7 @@ async function composedCrop(display, bounds) {
 const overlayHtml = `<!doctype html><html><head><meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
   <style>${css}</style><style>.overlay-line-content { animation:none !important; }</style></head><body>
-  <div class="overlay-shell center no-background effect-shadow" style="--overlay-size:48px;--overlay-font-weight:700;--overlay-line-height:1.3;--overlay-text-opacity:1;--overlay-radius:12px;--overlay-text-color:#fff;--overlay-blur:0px;--overlay-bg-opacity:.3">
+  <div class="overlay-shell center no-background effect-shadow" style="--overlay-size:48px;--overlay-font-weight:700;--overlay-line-height:1.3;--overlay-text-opacity:1;--overlay-radius:12px;--overlay-blur:0px;--overlay-bg-opacity:.3">
     <div class="overlay-surface"><div class="overlay-lyrics"><div class="overlay-line-content">
       <div lang="ja" class="overlay-primary karaoke-line japanese-grid">青い空を見上げて</div>
       <div class="overlay-secondary translation chinese-text">抬头看看蔚蓝的天空</div>

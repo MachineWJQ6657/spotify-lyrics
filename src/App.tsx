@@ -137,6 +137,8 @@ export function App() {
   const sourceText = shownProvider ? localizeLabel(shownProvider) : sourceLabel(shownSource ?? (activeLyrics?.instrumental ? tk('纯音乐') : activeLyrics?.lookupFailed ? tk('歌词源暂时不可用') : activeLyrics?.providerRevision !== undefined && !activeLyrics.untimedOriginal ? tk('未找到歌词') : tk('正在搜索歌词…')))
 
   const importDroppedLyrics = async (event: DragEvent<HTMLDivElement>) => {
+    // Text dragged into a text field (the paste box, the editor) is the field's own business.
+    if (!event.dataTransfer.files.length && (event.target as HTMLElement).closest?.('textarea, input')) return
     event.preventDefault()
     // A dropped file belongs to the playing song. On the search page another
     // song is on screen, and the file would silently go to the wrong one.

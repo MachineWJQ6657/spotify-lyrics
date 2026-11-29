@@ -8,10 +8,12 @@ import { tk } from './i18n'
  * the listener did not change stores nothing and keeps following the style
  * sheet, so "restore defaults" is simply: forget the choices.
  */
-export type OverlayRow = 'original' | 'kana' | 'romaji' | 'translation' | 'next'
+export type OverlayRow = 'original' | 'sung' | 'kana' | 'romaji' | 'translation' | 'next'
 
 export const OVERLAY_ROWS: Array<{ row: OverlayRow; label: string; color: string }> = [
   { row: 'original', label: tk('原文'), color: '#ffffff' },
+  // Lyrics timed word by word light up as they are sung; the words still to come stay grey.
+  { row: 'sung', label: tk('已唱的字'), color: '#1ed760' },
   { row: 'kana', label: tk('假名'), color: '#b8f5cc' },
   { row: 'romaji', label: tk('罗马音'), color: '#b8f5cc' },
   { row: 'translation', label: tk('翻译'), color: '#ffffff' },
@@ -47,6 +49,16 @@ export function withOverlayColor(colors: AppSettings['overlayColors'], row: Over
     if (color && color !== item.color) next[item.row] = color
   }
   return Object.keys(next).length ? next : undefined
+}
+
+/**
+ * Choices made in 0.4.88, where the words already sung followed the colour of
+ * the original and had no swatch of their own (so they could not be white, the
+ * original's default). They keep the colour they were shown in.
+ */
+export function overlayColorsWithSungRow(colors: AppSettings['overlayColors']): AppSettings['overlayColors'] {
+  const original = overlayHex(colors?.original)
+  return original && !overlayHex(colors?.sung) ? withOverlayColor(colors, 'sung', original) : colors
 }
 
 /** CSS variables for the overlay: one per row with a colour of its own (src/styles.css holds the defaults as fallbacks). */

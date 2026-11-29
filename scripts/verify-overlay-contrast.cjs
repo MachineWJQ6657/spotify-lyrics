@@ -46,7 +46,7 @@ app.whenReady().then(async () => {
       .busy { background:repeating-linear-gradient(125deg,#fff 0 35px,#7b7b7b 35px 70px,#222 70px 105px); }
       .sample.busy label { background:#fff; padding:2px; }
       .sample .overlay-shell { position:absolute; inset:22px 0 0; width:100%; height:auto;
-        --overlay-size:28px; --overlay-font-weight:600; --overlay-text-color:#fff;
+        --overlay-size:28px; --overlay-font-weight:600;
         --overlay-line-height:1.3; --overlay-text-opacity:1; }
       .sample .overlay-lyrics { padding:10px 16px; }
       .sample .overlay-surface { min-height:0; }

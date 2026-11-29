@@ -35,6 +35,20 @@ export function kanaTrack(original: LyricTrack, readings: readonly string[]): Ly
   return { id: `${original.id}-kana`, language: KANA_LANGUAGE, label: 'かな', kind: 'kana', source: 'Kuromoji', lines } // i18n-ignore: a track label in its own script
 }
 
+/** A row that was shown: the song, the texts it was made for and their readings. */
+export interface ShownKana { trackId: string; texts: readonly string[]; readings: readonly string[] }
+
+/**
+ * Readings to show while new ones are on their way for another text of the
+ * same song (a line edited in the editor): the lines that did not change keep
+ * theirs, a changed line has none for the moment. Only when the song has as
+ * many lines as before; a line added or removed moves every row after it.
+ */
+export function keptKanaReadings(shown: ShownKana | null, trackId: string, texts: readonly string[]): string[] | undefined {
+  if (!shown || !trackId || shown.trackId !== trackId || shown.texts.length !== texts.length) return undefined
+  return texts.map((text, index) => text === shown.texts[index] ? shown.readings[index] ?? '' : '')
+}
+
 /** The document as it is shown: with the kana row next to the tracks it has. */
 export function withKanaTrack(document: LyricsDocument, track: LyricTrack): LyricsDocument {
   return { ...document, tracks: [...document.tracks.filter(item => item.kind !== 'kana'), track] }

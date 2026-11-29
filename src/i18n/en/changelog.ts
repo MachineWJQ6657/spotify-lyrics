@@ -1,5 +1,12 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.89': [
+    'Pasting a translation reads web pages better: a chorus the page wrote once is used every time it is sung; when the translation is shorter than the song (the first half only), the later lines stay empty and the earlier ones are no longer stretched out of place; the song title, links, lines such as "Translated by…", and the original or romaji printed alongside the translation are left out.',
+    'The paste window: switching to another settings tab no longer loses what was pasted; it says so when the song has changed; selected text can be dragged into the box; pasting a whole page asks for the translation only; and after placing it says how many lines are empty.',
+    '"Row colors" for the desktop lyrics has a new row, "Sung words": the words already sung in word-timed lyrics (green by default) can have a color of their own, white included. Dragging in the color picker is smoother for the settings window and the overlay.',
+    'Kana and romaji readings: 何 is read "nan" only before the particle て (the last version also read 何照らす that way); 1人 and 2人 are read "hitori" and "futari", 月 after a figure "gatsu" (8月 is the month), and 君 at the start of a phrase "kimi". Romaji the app generated is made again with the new readings the next time the song plays.',
+    'Editing lyrics with the kana row on no longer analyses the whole song at every keystroke; the lines you did not change keep their kana.'
+  ],
   '0.4.88': [
     'Desktop lyrics can have a color for each row: under "Row colors" in the overlay settings there is a swatch for the original, kana, romaji, translation and the next line. A row you have not changed keeps its color, and "Restore defaults" brings back the original colors in one click.',
     'The former "Text color" choices (white / Spotify green / warm white) only ever colored the song title shown before the first line and never the lyric rows; "Row colors" replaces them, and the title follows the color of the original.'

@@ -1745,8 +1745,10 @@ async function executeSerializedPlaybackCommand(command: 'play' | 'pause' | 'nex
 // (all providers, completeness, language, translation) and warm its romaji,
 // so the song change shows them immediately. Needs the optional Web API
 // connection for the queue; without it nothing changes.
-/** A window asked for kana rows in this session (the "kana" lyric language is on). */
-let kanaRowWanted = false
+/** When a window last asked for a kana row. With the "kana" lyric language on, every Japanese song asks for one. */
+let kanaRowAskedAtMs = 0
+/** The next song's kana row is made ahead while rows are being asked for; a while after the last request (the switch was turned off) it no longer is. */
+const KANA_AHEAD_MS = 10 * 60_000
 const nextTrackPrefetcher = new NextTrackPrefetcher({
   getQueue: () => spotify.getQueue(app.getLocale() || undefined),
   fetchLyrics: async track => fetchLyrics(track, await spotify.getAccessToken().catch(() => null)),
@@ -1760,7 +1762,7 @@ const nextTrackPrefetcher = new NextTrackPrefetcher({
     const provided = (result.additionalTracks ?? []).find(track => track.kind === 'romanization')
     const providedRows = parseLrc(provided?.syncedLyrics ?? '').length
     // The kana row comes from the same analysis: with it switched on, the next song's is made ahead as well.
-    if (provided && providedRows >= lines.length * .96) { if (kanaRowWanted) await kanaLines(lines); return }
+    if (provided && providedRows >= lines.length * .96) { if (Date.now() - kanaRowAskedAtMs < KANA_AHEAD_MS) await kanaLines(lines); return }
     await romanizeLines(lines)
   },
   log: message => qaLog(message)
@@ -1949,7 +1951,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   // The search page: songs by free text, from the catalogues the lookup already uses.
   ipcMain.handle('lyrics:find-songs', (_event, text: unknown) => searchSongs(text))
   ipcMain.handle('lyrics:romanize', (_event, lines: string[]) => romanizeLines(lines))
-  ipcMain.handle('lyrics:kana', (_event, lines: string[]) => { kanaRowWanted = true; return kanaLines(lines) })
+  ipcMain.handle('lyrics:kana', (_event, lines: string[]) => { kanaRowAskedAtMs = Date.now(); return kanaLines(lines) })
   ipcMain.handle('lyrics:export', async (_event, filename: string, content: string) => {
     if (!mainWindow) return null
     // One save dialog for a lyric track (.lrc) and for the library backup (.json).

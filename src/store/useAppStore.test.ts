@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createReferenceDeduplicatingStorage, useAppStore } from './useAppStore'
+import { createReferenceDeduplicatingStorage, migratePersistedState, useAppStore } from './useAppStore'
 import type { LyricsDocument } from '../types'
 
 describe('application-state persistence', () => {
@@ -237,5 +237,18 @@ describe('application-state persistence', () => {
     expect(after.library).toBe(library)
     expect(after.lyrics).toBe(lyrics)
     useAppStore.setState({ lyricsRetryToken: token })
+  })
+
+  it('carries overlay colours chosen in 0.4.88 over: the sung words keep their colour, the old colour preset goes', () => {
+    const from = (settings: Record<string, unknown>, version: number) => migratePersistedState({ settings, library: {} }, version).settings as unknown as Record<string, unknown>
+    const chosen = from({ textColor: 'green', overlayColors: { original: '#ff9ecd', kana: '#80c8ff' } }, 9)
+    expect(chosen.overlayColors).toEqual({ original: '#ff9ecd', sung: '#ff9ecd', kana: '#80c8ff' })
+    expect('textColor' in chosen).toBe(false)
+    // Nothing chosen: nothing appears.
+    const plain = from({ textColor: 'white' }, 9)
+    expect(plain.overlayColors).toBeUndefined()
+    expect('textColor' in plain).toBe(false)
+    // Already carried over: a sung colour set back to its default is not filled in again.
+    expect(from({ overlayColors: { original: '#ff9ecd' } }, 10).overlayColors).toEqual({ original: '#ff9ecd' })
   })
 })

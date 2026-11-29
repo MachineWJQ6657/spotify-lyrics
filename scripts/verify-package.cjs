@@ -174,17 +174,23 @@ const checks = {
   // 0.4.86, language switches are one to a row and a name never breaks: the old two columns of "1fr" were not equal columns
   languageSwitchRows: /\.language-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(rendererCss) && /\.language-grid button span\s*\{[^}]*white-space:\s*nowrap/.test(rendererCss),
   // 0.4.87, the kana row: the dictionary worker gives each line as written in kana from the same analysis as the romaji; the windows make the row for the view and never save it
-  kanaRow: main.includes('"lyrics:kana"') && main.includes('romanizeWords(tokens, toRomaji, true)') && main.includes('written = false') && main.includes('kanaRowWanted')
+  kanaRow: main.includes('"lyrics:kana"') && main.includes('romanizeWords(tokens, toRomaji, true)') && main.includes('written = false') && main.includes('kanaRowAskedAtMs') && main.includes('KANA_AHEAD_MS')
     && renderer.includes('function useKanaRow(') && renderer.includes('function kanaTrack(') && rendererCss.includes('.lyric-secondary.kana') && rendererCss.includes('.overlay-secondary.kana'),
   // 0.4.88, a colour per overlay row: the settings hold only rows the listener changed, the overlay sets one CSS variable per such row, and the style sheet falls back to each row's former colour
   overlayRowColors: renderer.includes('function overlayColorVariables(') && renderer.includes('--overlay-color-') && renderer.includes('color-rows') && renderer.includes('label-action')
-    && rendererCss.includes('var(--overlay-color-original') && rendererCss.includes('var(--overlay-color-kana') && rendererCss.includes('var(--overlay-color-romaji')
+    && rendererCss.includes('var(--overlay-color-original') && rendererCss.includes('var(--overlay-color-sung') && !rendererCss.includes('--overlay-text-color') && rendererCss.includes('var(--overlay-color-kana') && rendererCss.includes('var(--overlay-color-romaji')
     && rendererCss.includes('var(--overlay-color-translation') && rendererCss.includes('var(--overlay-color-next') && rendererCss.includes('.color-row'),
+  // 0.4.89, fixes from the regression review of 0.4.85-0.4.88. A paste is read in several ways (whole, repeats written once, stopping early), page lines and a second text are left out, and a whole page is refused
+  pastedPartialReadings: renderer.includes('otherReading') && renderer.includes('edgeGap') && renderer.includes('function looksLikeRomaji(') && renderer.includes('too-much') && renderer.includes('function pageHeading('),
+  // the words already sung have a colour row of their own, the old text colour preset is gone, and a dragged colour is handed on a few times a second
+  overlaySungColor: rendererCss.includes('var(--overlay-color-sung, var(--spotify))') && renderer.includes('function overlayColorsWithSungRow(') && renderer.includes('function trailingThrottle(') && renderer.includes('function migratePersistedState(') && !renderer.includes('--overlay-text-color'),
+  // kana row: an edit waits for a pause and keeps the unchanged lines; the reading rules (nan before the particle te only, figures with 人 and 月)
+  kanaRowEdits: renderer.includes('function keptKanaReadings(') && renderer.includes('EDIT_PAUSE_MS') && main.includes('1人') && main.includes('ガツ') && main.includes('hasOwnProperty.call(table, word)'),
   staticListeningIndicator: /\.listen-pulse\s*\{/.test(rendererCss) && !/\.listen-pulse\s*\{[^}]*animation/.test(rendererCss),
   nextTrackPrefetch: main.includes('/v1/me/player/queue') && main.includes('lyrics prefetch: next=') && main.includes('prefetched before the song change') && main.includes('rememberRomanized'),
   providerRequestBudget: main.includes('function lrclibTimelineHealthy(') && main.includes('function fetchKugouByKeyword(') && main.includes('function fetchKugouByFileHash('),
   instrumentalIsDefinitive: main.includes('function isInstrumentalPlaceholder(') && main.includes('instrumentalRecord') && renderer.includes('歌词源确认这首歌没有歌词'),
-  romanizationRevision3: renderer.includes('ROMANIZATION_REVISION = 3') && main.includes('furiganaReadings') && main.includes('ヒトリ') && main.includes('ハルカゼ'),
+  romanizationRevision4: renderer.includes('ROMANIZATION_REVISION = 4') && main.includes('furiganaReadings') && main.includes('ヒトリ') && main.includes('ハルカゼ'),
   displayLayoutRecovery: main.includes('class OverlayLayoutGate') && main.includes('display-metrics-changed') && main.includes('overlay:layout-reset') && renderer.includes('onLayoutReset'),
   duplicateClockObservation: renderer.includes('this.rawAnchor') && renderer.includes('positionMs: this.anchor.positionMs'),
   // 0.4.71: "exact" allows for rounding (15 ms), since re-timed tracks are written to 10 ms.

@@ -241,7 +241,6 @@ export function Overlay() {
     '--overlay-bg-opacity': settings.backgroundOpacity / 100, '--overlay-text-opacity': settings.textOpacity / 100,
     '--overlay-radius': `${settings.cornerRadius}px`, '--overlay-line-height': settings.lineHeight / 100,
     '--overlay-font-weight': settings.fontWeight, '--overlay-fit': fit,
-    '--overlay-text-color': settings.textColor === 'green' ? '#1ed760' : settings.textColor === 'warm' ? '#fff4e6' : '#ffffff',
     // One variable per row the listener gave a colour; the style sheet falls back to each row's own colour.
     ...overlayColorVariables(settings.overlayColors)
   } as React.CSSProperties

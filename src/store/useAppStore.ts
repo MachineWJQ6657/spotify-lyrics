@@ -8,6 +8,7 @@ import { createDemoPlayback, demoDocument } from '../data/demo'
 import { retimeLines } from '../lib/lyrics'
 import { listenTimingKey } from '../lib/listened-offset'
 import { isUserOwnedTrack } from '../lib/user-tracks'
+import { overlayColorsWithSungRow } from '../lib/overlay-colors'
 import { matchedLengthOf, withReleaseDuration } from '../lib/fade-trim'
 
 /**
@@ -94,7 +95,7 @@ const defaults: AppSettings = {
   enabledLanguages: ['ja', 'romaji', 'zh-Hans'], romanization: true, offsetMs: 0,
   fontSize: 52, alignment: 'left', overlayVisible: false, clickThrough: false, blur: 18,
   overlayWidth: 820, overlayHeight: 220, backgroundEnabled: false, backgroundOpacity: 78,
-  textOpacity: 100, textEffect: 'shadow', textColor: 'white', fontWeight: 760, lineHeight: 122,
+  textOpacity: 100, textEffect: 'shadow', fontWeight: 760, lineHeight: 122,
   cornerRadius: 16, positionLocked: false
 }
 
@@ -229,6 +230,36 @@ const putLibraryDocument = (library: Record<string, LyricsDocument>, document: L
     .sort(([, left], [, right]) => (right.updatedAt ?? 0) - (left.updatedAt ?? 0)),
   LIBRARY_BUDGET_CHARS, document.trackId
 ))
+
+/** A stored state of an older version, brought up to this one. */
+export function migratePersistedState(persisted: unknown, version: number): { settings: AppSettings; library: Record<string, LyricsDocument> } {
+  const state = persisted as { settings?: Partial<AppSettings>; library?: Record<string, LyricsDocument> }
+  const settings = { ...defaults, ...state.settings }
+  let library = compactLibrary(state.library ?? {})
+  if (version < 2) settings.fontSize = Math.max(50, settings.fontSize)
+  if (version < 5) settings.overlayVisible = true
+  if (version < 6) {
+    settings.overlayVisible = true
+    settings.clickThrough = false
+    settings.positionLocked = false
+    settings.backgroundEnabled = false
+  }
+  if (version < 8) settings.offsetMs = -settings.offsetMs
+  // Offset used to be global. Preserve the old visual result for songs that
+  // are already in the library, then reset the default for newly seen songs.
+  if (version < 9) {
+    const previousOffset = settings.offsetMs
+    if (previousOffset) library = Object.fromEntries(Object.entries(library).map(([id, document]) => [id, { ...document, offsetMs: document.offsetMs ?? previousOffset }]))
+    settings.offsetMs = 0
+  }
+  if (version < 10) {
+    // 0.4.88 gave each overlay row a colour. The words already sung get a row of their own, in the colour they had.
+    settings.overlayColors = overlayColorsWithSungRow(settings.overlayColors)
+    // The old colour presets only ever reached the song title, and their control is gone: the title follows the original's colour.
+    delete (settings as { textColor?: unknown }).textColor
+  }
+  return { settings, library }
+}
 
 export const useAppStore = create<AppState>()(persist((set, get) => ({
   connected: false,
@@ -457,29 +488,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
   startDemo: () => set({ demoMode: true, playback: createDemoPlayback(), lyrics: demoDocument })
 }), {
   name: 'syllable-preferences',
-  version: 9,
+  version: 10,
   storage: isAuxiliaryWindow ? memoryOnlyStorage : persistentStorage,
-  migrate: (persisted, version) => {
-    const state = persisted as { settings?: Partial<AppSettings>; library?: Record<string, LyricsDocument> }
-    const settings = { ...defaults, ...state.settings }
-    let library = compactLibrary(state.library ?? {})
-    if (version < 2) settings.fontSize = Math.max(50, settings.fontSize)
-    if (version < 5) settings.overlayVisible = true
-    if (version < 6) {
-      settings.overlayVisible = true
-      settings.clickThrough = false
-      settings.positionLocked = false
-      settings.backgroundEnabled = false
-    }
-    if (version < 8) settings.offsetMs = -settings.offsetMs
-    // Offset used to be global. Preserve the old visual result for songs that
-    // are already in the library, then reset the default for newly seen songs.
-    if (version < 9) {
-      const previousOffset = settings.offsetMs
-      if (previousOffset) library = Object.fromEntries(Object.entries(library).map(([id, document]) => [id, { ...document, offsetMs: document.offsetMs ?? previousOffset }]))
-      settings.offsetMs = 0
-    }
-    return { settings, library }
-  },
+  migrate: migratePersistedState,
   partialize: state => ({ settings: state.settings, library: state.library })
 }))

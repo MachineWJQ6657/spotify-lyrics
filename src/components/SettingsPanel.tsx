@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Check, ClipboardPaste, ExternalLink, Eye, EyeOff, FileUp, Link2, LockKeyhole, Maximize2, Move, PanelRightClose, RefreshCw, RotateCcw, Search } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { displayLyricsOffset, listenedLyricsOffset } from '../lib/listened-offset'
@@ -10,6 +10,7 @@ import { PASTE_LANGUAGES, PasteTranslation, searchTranslation } from './PasteTra
 import { pastedTrackId } from '../lib/pasted-translation'
 import type { AppSettings, LyricsDocument } from '../types'
 import { hasOverlayColors, OVERLAY_ROWS, overlayRowColor, withOverlayColor } from '../lib/overlay-colors'
+import { trailingThrottle } from '../lib/trailing-throttle'
 import { t, tk } from '../lib/i18n'
 
 const languageOptions = [
@@ -40,15 +41,26 @@ function Range({ value, min, max, step = 1, onChange, label, disabled = false }:
  * A colour for each row of the desktop lyrics (lib/overlay-colors.ts). Every
  * swatch shows the colour the row has now, default or chosen; "restore
  * defaults" forgets the choices.
+ *
+ * The picker reports every pointer move while a colour is dragged. The swatch
+ * follows at once (`draft`); the choice is handed on at most every 80 ms, the
+ * last one always, since each one writes the settings and redraws the windows.
  */
 export function OverlayColorRows({ colors, onChange }: { colors: AppSettings['overlayColors']; onChange(next: AppSettings['overlayColors']): void }) {
+  const [draft, setDraft] = useState<{ colors: AppSettings['overlayColors'] } | null>(null)
+  const handOn = useRef(onChange)
+  handOn.current = onChange
+  const throttle = useMemo(() => trailingThrottle<AppSettings['overlayColors']>(next => { handOn.current(next); setDraft(null) }, 80), [])
+  useEffect(() => () => throttle.flush(), [throttle])
+  const shown = draft ? draft.colors : colors
+  const choose = (next: AppSettings['overlayColors']) => { setDraft({ colors: next }); throttle.push(next) }
   return <>
-    <div className="setting-label top-gap"><span>{t('各行颜色')}</span><button className="label-action" disabled={!hasOverlayColors(colors)} onClick={() => onChange(undefined)}><RotateCcw size={12} />{t('恢复默认')}</button></div>
+    <div className="setting-label top-gap"><span>{t('各行颜色')}</span><button className="label-action" disabled={!hasOverlayColors(shown)} onClick={() => { choose(undefined); throttle.flush() }}><RotateCcw size={12} />{t('恢复默认')}</button></div>
     <div className="color-rows">{OVERLAY_ROWS.map(item => {
-      const color = overlayRowColor(colors, item.row)
+      const color = overlayRowColor(shown, item.row)
       const name = t(item.label)
       return <label className="color-row" key={item.row}>
-        <input type="color" value={color} aria-label={t('{row}的颜色', { row: name })} onChange={event => onChange(withOverlayColor(colors, item.row, event.target.value))} />
+        <input type="color" value={color} aria-label={t('{row}的颜色', { row: name })} onChange={event => choose(withOverlayColor(shown, item.row, event.target.value))} />
         <span>{name}</span>
         <code>{color.toUpperCase()}</code>
       </label>
@@ -71,7 +83,9 @@ export function LanguageSwitches({ document, enabled, onToggle, onPaste, onSearc
       <button className={`${item.selected ? 'selected' : ''} ${item.state === 'missing' || item.state === 'original' ? item.state : ''}`.trim()} aria-pressed={item.selected} key={item.code}
         title={item.state === 'missing' ? t('这首歌没有这种语言的歌词：{language}', { language: item.name }) : item.state === 'original' ? t('这首歌的原文，始终显示') : undefined}
         onClick={() => onToggle(item.code)}><i /><span>{item.name}</span>{item.state === 'missing' ? <em>{t('这首没有')}</em> : item.state === 'original' ? <em>{t('原文')}</em> : item.selected && <Check size={14} />}</button>)}</div>
-    {missing.length > 0 && <p className="language-note">{t('这首歌没有这些语言的歌词：{languages}。有的歌会照常显示；翻译可以从网页上复制后粘贴进来，也可以导入对应语言的 LRC 文件。', { languages: missing.join(' / ') })}</p>}
+    {missing.length > 0 && <p className="language-note">{pasteable.length
+      ? t('这首歌没有这些语言的歌词：{languages}。有的歌会照常显示；翻译可以从网页上复制后粘贴进来，也可以导入对应语言的 LRC 文件。', { languages: missing.join(' / ') })
+      : t('这首歌没有这些语言的歌词：{languages}。有的歌会照常显示；也可以导入对应语言的 LRC 文件，或在「编辑」里添加翻译。', { languages: missing.join(' / ') })}</p>}
     {pasteable.map(item => <div className="language-actions" key={item.code}>
       <button onClick={() => onSearch?.(item.code)}><Search size={13} />{t('上网查找{language}翻译', { language: item.name })}</button>
       <button onClick={() => onPaste?.(item.code)}><ClipboardPaste size={13} />{t('粘贴翻译')}</button>
@@ -179,7 +193,6 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
           <label className="setting-label">{t('歌词语言')} <small>{t('可多选')}</small></label>
           <LanguageSwitches document={activeLyrics} enabled={settings.enabledLanguages} onToggle={toggleLanguage}
             onPaste={setPasteLanguage} onSearch={code => searchTranslation(code, activeLyrics?.track)} />
-          {pasteLanguage && <PasteTranslation language={pasteLanguage} onClose={() => setPasteLanguage(null)} />}
           <label className="switch-row"><div><strong>{t('日文罗马音')}</strong><span>{t('有人工版本时优先显示')}</span></div><Switch label={t('日文罗马音')} value={settings.romanization} onChange={romanization => patchSettings({ romanization })} /></label>
         </section>
         <section>
@@ -277,6 +290,8 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
         </div>
       </section>}
     </div>
+    {/* Outside the tabs: the overlay's "settings" button switches the tab, and what was pasted must not go with it. */}
+    {pasteLanguage && <PasteTranslation language={pasteLanguage} onClose={() => setPasteLanguage(null)} />}
     <div className="panel-footer">
       <button className="wide-button primary" onClick={toggleOverlay}>{settings.overlayVisible ? <EyeOff size={17} /> : <Eye size={17} />}{settings.overlayVisible ? t('隐藏桌面歌词') : t('显示桌面歌词')}</button>
     </div>

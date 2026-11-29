@@ -66,7 +66,7 @@ export const STAGE: Record<string, string> = {
   '复制这一句': 'Copy this line',
   '已复制整首歌词': 'Lyrics copied',
   '复制整首歌词': 'Copy all lyrics',
-  '复制整首歌词（含罗马音和翻译）': 'Copy all lyrics (with romaji and translation)',
+  '复制整首歌词（含注音和翻译）': 'Copy all lyrics (with readings and translation)',
   '从这一句播放（{time}）': 'Play from this line ({time})',
   '从这一句播放': 'Play from this line',
   '同步到正在播放的歌词': 'Jump to the lyrics now playing',

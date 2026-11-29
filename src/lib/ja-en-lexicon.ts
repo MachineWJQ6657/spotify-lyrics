@@ -33,7 +33,8 @@ export function glossStems(text: string, lexicon: Lexicon): Set<string> {
     for (let length = Math.min(LONGEST_KEY, line.length - at); length >= 1; length--) {
       const piece = line.slice(at, at + length)
       if (length === 1 && !KANJI.test(piece)) break
-      const glosses = lexicon[piece]
+      // Only the word list's own entries: "constructor" in a lyric is not a word of it.
+      const glosses = Object.prototype.hasOwnProperty.call(lexicon, piece) ? lexicon[piece] : undefined
       if (glosses === undefined) continue
       for (const stem of glosses.split(' ')) stems.add(stem)
       taken = length

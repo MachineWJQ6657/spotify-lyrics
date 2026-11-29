@@ -345,7 +345,7 @@ export function LyricsStage({ document, positionMs, enabled, romanization, onRet
       {menu.selection && <button type="button" role="menuitem" onClick={() => copyText(menu.selection, t('已复制选中的文字'))}><Copy size={14} />{t('复制选中的文字')}</button>}
       <button type="button" role="menuitem" disabled={!rowText(rowTexts[menu.index] ?? [])} onClick={() => copyText(rowText(rowTexts[menu.index] ?? []), t('已复制这一句'))}><Copy size={14} />{t('复制这一句')}</button>
       <button type="button" role="menuitem" onClick={() => copyText(songText(rowTexts, false), t('已复制整首歌词'))}><Copy size={14} />{t('复制整首歌词')}</button>
-      {rowTexts.some(texts => texts.slice(1).some(text => text.trim())) && <button type="button" role="menuitem" onClick={() => copyText(songText(rowTexts, true), t('已复制整首歌词'))}><Copy size={14} />{t('复制整首歌词（含罗马音和翻译）')}</button>}
+      {rowTexts.some(texts => texts.slice(1).some(text => text.trim())) && <button type="button" role="menuitem" onClick={() => copyText(songText(rowTexts, true), t('已复制整首歌词'))}><Copy size={14} />{t('复制整首歌词（含注音和翻译）')}</button>}
       <i role="separator" />
       {onSeekLine && base.lines[menu.index] && <button type="button" role="menuitem" onClick={() => { const index = menu.index; setMenu(null); seekLine(index) }}><Play size={14} />{seekLabel ? t('从这一句播放（{time}）', { time: seekLabel(base.lines[menu.index]) }) : t('从这一句播放')}</button>}
       <button type="button" role="menuitem" onClick={() => { setMenu(null); openFind() }}><Search size={14} />{t('在歌词中查找')}<kbd>Ctrl+F</kbd></button>

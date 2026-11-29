@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { kanaRequest, kanaSource, kanaTrack, withKanaTrack } from './kana-row'
+import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withKanaTrack } from './kana-row'
 import { alignSecondaryTrack, visibleTracks } from './lyrics'
 import type { LyricsDocument, LyricTrack } from '../types'
 
@@ -57,5 +57,15 @@ describe('the kana row', () => {
     const first = withKanaTrack(song(original), kanaTrack(original, READINGS)!)
     const again = withKanaTrack(first, kanaTrack(original, READINGS)!)
     expect(again.tracks.filter(item => item.kind === 'kana')).toHaveLength(1)
+  })
+
+  it('keeps the rows of the lines that did not change while a line of the same song is being edited', () => {
+    const shown = { trackId: 'song', texts: ['今日は晴れ', '駅まで歩く', ''], readings: ['きょうははれ', 'えきまであるく', ''] }
+    expect(keptKanaReadings(shown, 'song', ['今日は晴れ', '駅まで走る', ''])).toEqual(['きょうははれ', '', ''])
+    // Another song, a line added or removed, or nothing shown yet: no row until the new one arrives.
+    expect(keptKanaReadings(shown, 'other', shown.texts)).toBeUndefined()
+    expect(keptKanaReadings(shown, 'song', ['今日は晴れ', '駅まで歩く'])).toBeUndefined()
+    expect(keptKanaReadings(null, 'song', shown.texts)).toBeUndefined()
+    expect(keptKanaReadings({ ...shown, trackId: '' }, '', shown.texts)).toBeUndefined()
   })
 })

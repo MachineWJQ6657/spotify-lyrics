@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { hasOverlayColors, OVERLAY_ROWS, overlayColorVariables, overlayHex, overlayRowColor, withOverlayColor } from './overlay-colors'
+import { hasOverlayColors, OVERLAY_ROWS, overlayColorVariables, overlayColorsWithSungRow, overlayHex, overlayRowColor, withOverlayColor } from './overlay-colors'
 
 describe('a colour for each row of the desktop lyrics', () => {
   it('shows every row in its default colour until one is chosen', () => {
     expect(OVERLAY_ROWS.map(item => [item.row, overlayRowColor(undefined, item.row)])).toEqual([
-      ['original', '#ffffff'], ['kana', '#b8f5cc'], ['romaji', '#b8f5cc'], ['translation', '#ffffff'], ['next', '#ffffff']
+      ['original', '#ffffff'], ['sung', '#1ed760'], ['kana', '#b8f5cc'], ['romaji', '#b8f5cc'], ['translation', '#ffffff'], ['next', '#ffffff']
     ])
     expect(hasOverlayColors(undefined)).toBe(false)
     expect(overlayColorVariables(undefined)).toEqual({})
@@ -37,13 +37,34 @@ describe('a colour for each row of the desktop lyrics', () => {
 
   it('has a rule in the overlay style sheet for every row, falling back to the default it lists', () => {
     const css = readFileSync(path.resolve(__dirname, '../styles.css'), 'utf8')
-    const fallback: Record<string, string> = { original: '#fff', kana: '#b8f5cc', romaji: '#b8f5cc', translation: '#fff', next: '#fff' }
+    const fallback: Record<string, string> = { original: '#fff', sung: 'var(--spotify)', kana: '#b8f5cc', romaji: '#b8f5cc', translation: '#fff', next: '#fff' }
     for (const item of OVERLAY_ROWS) {
       expect(css).toContain(`var(--overlay-color-${item.row}, ${fallback[item.row]})`)
       // The short form in the style sheet is the same colour as the default in the list.
-      const short = fallback[item.row]
+      const short = fallback[item.row] === 'var(--spotify)' ? /--spotify:\s*(#[0-9a-f]{6})/.exec(css)![1] : fallback[item.row]
       const long = short.length === 4 ? `#${[...short.slice(1)].map(digit => digit + digit).join('')}` : short
       expect(long).toBe(item.color)
     }
+  })
+
+  it('lets the words already sung be white, and be another colour than the line', () => {
+    // 0.4.88 painted them in the original's colour, and white (its default) could not be chosen.
+    const colors = withOverlayColor(undefined, 'sung', '#ffffff')
+    expect(colors).toEqual({ sung: '#ffffff' })
+    expect(overlayColorVariables(colors)).toEqual({ '--overlay-color-sung': '#ffffff' })
+    expect(overlayColorVariables({ original: '#ff9ecd' })).toEqual({ '--overlay-color-original': '#ff9ecd' })
+    expect(withOverlayColor(colors, 'sung', '#1ED760')).toBeUndefined()
+  })
+
+  it('keeps the sung words of a 0.4.88 choice in the colour they had', () => {
+    expect(overlayColorsWithSungRow({ original: '#ff9ecd', kana: '#80c8ff' })).toEqual({ original: '#ff9ecd', sung: '#ff9ecd', kana: '#80c8ff' })
+    // Nothing chosen for the original: the sung words were green and stay on the default.
+    expect(overlayColorsWithSungRow(undefined)).toBeUndefined()
+    expect(overlayColorsWithSungRow({ translation: '#ffd166' })).toEqual({ translation: '#ffd166' })
+    // The original in the green of the default: still the same colour, nothing to store for it.
+    expect(overlayColorsWithSungRow({ original: '#1ed760' })).toEqual({ original: '#1ed760' })
+    // A choice made since is left alone.
+    expect(overlayColorsWithSungRow({ original: '#ff9ecd', sung: '#ffffff' })).toEqual({ original: '#ff9ecd', sung: '#ffffff' })
+    expect(overlayColorsWithSungRow({ original: 'red' } as never)).toEqual({ original: 'red' })
   })
 })

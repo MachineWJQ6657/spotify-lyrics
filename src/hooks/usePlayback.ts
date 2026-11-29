@@ -73,7 +73,10 @@ const translationRechecked = new Set<string>()
 // (hitori), the 々 iteration mark and a few standalone kanji readings.
 // Revision 3: lexicalized wa (jitsuwa), loanword digraphs (fa/ti/du/vi),
 // common lyric readings (harukaze, karada, kemono) and no raw kanji in romaji.
-export const ROMANIZATION_REVISION = 3
+// Revision 4: nan before the particle te, figures with 人 and 月 (hitori, 8 gatsu),
+// kimi at the start of a phrase, radical look-alike characters read as their kanji;
+// the kana row is made by the same rules, so the two rows agree.
+export const ROMANIZATION_REVISION = 4
 // Maps a provider context to the retry token of its one allowed automatic
 // recovery generation. Token ownership prevents a stale async continuation
 // from clearing (or re-arming) a newer generation's guard.

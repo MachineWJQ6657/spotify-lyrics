@@ -82,7 +82,7 @@ describe('settings panel', () => {
 
   it('offers a colour for each row of the desktop lyrics, and the way back to the defaults', () => {
     const untouched = renderToStaticMarkup(<OverlayColorRows colors={undefined} onChange={() => {}} />)
-    for (const [name, color] of [['原文', '#ffffff'], ['假名', '#b8f5cc'], ['罗马音', '#b8f5cc'], ['翻译', '#ffffff'], ['下一句', '#ffffff']]) {
+    for (const [name, color] of [['原文', '#ffffff'], ['已唱的字', '#1ed760'], ['假名', '#b8f5cc'], ['罗马音', '#b8f5cc'], ['翻译', '#ffffff'], ['下一句', '#ffffff']]) {
       expect(untouched).toContain(`<input type="color" aria-label="${name}的颜色" value="${color}"/><span>${name}</span><code>${color.toUpperCase()}</code>`)
     }
     // Nothing to restore while every row has its default colour.

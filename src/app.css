@@ -338,7 +338,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .color-row input[type=color]:focus-visible { outline: 2px solid rgba(30, 215, 96, .8); outline-offset: 2px; }
 .language-note { margin: 10px 0 0; color: var(--sy-text-3); font-size: 12px; line-height: 1.5; }
 .language-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.language-actions button { height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--sy-stroke); border-radius: 999px; background: transparent; color: var(--sy-text-2); font-size: 12px; }
+.language-actions button { max-width: 100%; white-space: nowrap; height: 30px; display: flex; align-items: center; gap: 6px; padding: 0 12px; border: 1px solid var(--sy-stroke); border-radius: 999px; background: transparent; color: var(--sy-text-2); font-size: 12px; }
 .language-actions button:hover { background: var(--sy-surface-2); color: var(--sy-text); }
 /* A translation copied from a web page (PasteTranslation.tsx). */
 .paste-dialog { width: min(680px, 100%); max-height: 100%; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sy-stroke-strong); border-radius: 18px; background: #121614; box-shadow: 0 30px 90px rgba(0, 0, 0, .6); }

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Captions, CheckCircle2, CircleHelp, Clock3, Download, ExternalLink, Globe, Keyboard, MousePointerClick, MonitorUp, Power, Settings2, Wifi } from 'lucide-react'
+import { CheckCircle2, CircleHelp, Clock3, Download, ExternalLink, Globe, Keyboard, MousePointerClick, Power, Settings2, Wifi } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { hasKana, scriptPresentation } from '../lib/script'
 import { lyricDiagnosticContext } from '../lib/sync-diagnostics'
@@ -64,13 +64,8 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
   const originalLanguage = activeLyrics?.tracks.find(track => track.kind === 'original')?.language
   const trackNamePresentation = scriptPresentation(playback?.track?.name ?? '', trackContext, originalLanguage)
   const trackArtistPresentation = scriptPresentation(playback?.track?.artist ?? '', trackContext, originalLanguage)
-  const toggleOverlay = async () => {
-    const visible = !settings.overlayVisible
-    patchSettings({ overlayVisible: visible })
-    await (visible ? window.syllable.overlay.show() : window.syllable.overlay.hide())
-  }
   if (mode === 'settings') return <div className="content-page info-view">
-    <div className="content-page-header"><span>PREFERENCES</span><h1>{t('偏好设置')}</h1><p>{t('常用选项集中在右侧面板；这里提供状态总览和快捷操作。')}</p></div>
+    <div className="content-page-header"><span>PREFERENCES</span><h1>{t('偏好设置')}</h1><p>{t('语言、字号、校准和悬浮窗外观在「显示与同步」面板里，点右上角的按钮打开。')}</p></div>
     <div className="status-grid">
       {/* Named in both languages on purpose: it must be findable in a language the reader does not know. i18n-ignore */}
       <article><Globe /><div><strong>界面语言 · Language</strong><span>{settings.language === 'zh' ? '中文' : settings.language === 'en' ? 'English' : '跟随系统 · Follow the system'}</span></div>{/* i18n-ignore */}
@@ -79,13 +74,10 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
           <option value="zh">中文</option>{/* i18n-ignore */}
           <option value="en">English</option>
         </select></article>
-      <article><MonitorUp /><div><strong>{t('桌面歌词')}</strong><span>{settings.overlayVisible ? t('正在显示') : t('当前隐藏')}</span></div><button onClick={() => void toggleOverlay()}>{settings.overlayVisible ? t('隐藏') : t('显示')}</button></article>
       <article><Clock3 /><div><strong>{t('本曲时间校准')}</strong><span>{offsetMs > 0 ? '+' : ''}{offsetMs} ms · {clockMode}</span></div><button onClick={() => manual ? clearSessionCalibration() : activeLyrics ? setLyricsOffset(0) : patchSettings({ offsetMs: 0 })}>{manual ? t('撤销本次') : t('归零')}</button></article>
-      <article><Captions /><div><strong>{t('歌词字号')}</strong><span>{settings.fontSize}px</span></div><button onClick={() => patchSettings({ fontSize: 56 })}>{t('设为 56px')}</button></article>
       {loginItem?.supported && <article><Power /><div><strong>{t('开机启动')}</strong><span>{loginItem.enabled ? t('登录 Windows 后自动在后台启动，只显示桌面歌词') : t('登录 Windows 后不自动启动')}</span></div><button onClick={() => void toggleLoginItem()}>{loginItem.enabled ? tc('关闭', 'toggle') : t('开启')}</button></article>}
       <article><Settings2 /><div><strong>{t('逐行编辑')}</strong><span>{t('搜索、改词与取当前时间')}</span></div><button onClick={openEditor}>{t('打开')}</button></article>
     </div>
-    <div className="info-note">{t('更细的语言、字号、偏移、悬浮窗外观和锁定选项都可直接在右侧调整。')}</div>
     <AudioSyncPanel />
   </div>
 

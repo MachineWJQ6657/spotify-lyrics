@@ -4,13 +4,14 @@ import { LanguageSwitches, OverlayColorRows, rangeFill, SettingsPanel } from './
 import type { LyricsDocument } from '../types'
 
 describe('settings panel', () => {
-  it('groups settings into tabs and keeps the overlay toggle outside them', () => {
+  it('groups settings into tabs', () => {
     const html = renderToStaticMarkup(<SettingsPanel onCollapse={() => {}} />)
     for (const tab of ['歌词', '同步', '悬浮窗', '连接']) expect(html).toContain(`>${tab}</button>`)
     expect(html).toContain('aria-selected="true"')
     expect(html).toContain('歌词语言')
     expect(html).not.toContain('窗口大小与位置')
-    expect(html).toMatch(/class="panel-footer"><button class="wide-button primary"/)
+    // The desktop lyrics are switched in the player bar, on every page; the panel has no button of its own for it.
+    expect(html).not.toContain('panel-footer')
     expect(html).toContain('收起设置面板')
   })
 

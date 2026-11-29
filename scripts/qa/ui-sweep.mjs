@@ -23,11 +23,17 @@ const evaluate = expression => new Promise(resolve => {
 })
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const nav = label => evaluate(`(() => { const b = [...document.querySelectorAll('.sidebar button')].find(x => x.textContent.includes(${JSON.stringify(label)})); b?.click(); return !!b })()`)
-for (const view of ['歌词资料库', '歌词源', '偏好设置', '帮助与诊断', '正在播放']) { await nav(view); await sleep(700); console.log(view, await evaluate('document.querySelector(".titlebar-center").textContent')) }
-console.log('collapse', await evaluate(`(() => { document.querySelector('.panel-collapse').click(); return 1 })()`)); await sleep(500)
-console.log('rail', await evaluate(`!!document.querySelector('.settings-rail')`))
-await evaluate(`document.querySelector('.settings-rail button').click()`); await sleep(500)
-console.log('panel back', await evaluate(`!!document.querySelector('.settings-panel')`))
+const tab = label => evaluate(`(() => { const b = [...document.querySelectorAll('.page-tabs [role=tab]')].find(x => x.textContent.includes(${JSON.stringify(label)})); b?.click(); return !!b })()`)
+for (const view of ['歌词资料库', '查歌词', '设置']) { await nav(view); await sleep(700); console.log(view, await evaluate('document.querySelector(".titlebar-center").textContent')) }
+for (const view of ['歌词源', '帮助与诊断', '偏好设置']) { await tab(view); await sleep(700); console.log(view, await evaluate('document.querySelector(".titlebar-center").textContent')) }
+await nav('正在播放'); await sleep(700)
+// The display panel: open it if it is closed, close it, and leave it as it was found.
+const panelWasOpen = await evaluate(`!!document.querySelector('.settings-panel')`)
+if (!panelWasOpen) { await evaluate(`document.querySelector('.header-panel').click()`); await sleep(500) }
+console.log('panel open', await evaluate(`!!document.querySelector('.settings-panel')`))
+await evaluate(`document.querySelector('.panel-collapse').click()`); await sleep(500)
+console.log('panel closed', await evaluate(`!document.querySelector('.settings-panel')`))
+if (panelWasOpen) { await evaluate(`document.querySelector('.header-panel').click()`); await sleep(500) }
 await evaluate(`document.querySelector('.header-edit').click()`); await sleep(900)
 console.log('editor', await evaluate(`(() => { const p = document.querySelector('.line-editor-row.playing'); return p ? 'playing row ' + p.dataset.row : 'no playing row' })()`))
 await evaluate(`document.querySelector('.lyrics-editor .editor-header button').click()`); await sleep(400)

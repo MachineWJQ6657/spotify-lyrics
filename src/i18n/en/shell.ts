@@ -28,12 +28,13 @@ export const SHELL: Record<string, string> = {
   '搜索歌词、编辑与逐行校时': 'Search lyrics, edit and time line by line',
   '编辑': 'Edit',
   '展开设置面板': 'Expand the settings panel',
+  '显示与同步：语言、校准、悬浮窗': 'Display and sync: languages, calibration, desktop lyrics',
   'Syllable 窗口加载失败，请从托盘重新打开。': 'The Syllable window failed to load. Open it again from the tray.',
 
   // Sidebar, title bar, window controls
+  '设置': 'Settings',
   '偏好设置': 'Preferences',
   '帮助与诊断': 'Help',
-  '可直接拖入带语言后缀的 LRC，例如': 'Drop LRC files with a language suffix here, for example',
   '有新的更新内容': 'New updates to read',
   '最小化': 'Minimize',
   '最大化': 'Maximize',

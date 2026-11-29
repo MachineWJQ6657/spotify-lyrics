@@ -1,5 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { Check, ClipboardPaste, ExternalLink, Eye, EyeOff, FileUp, Link2, LockKeyhole, Maximize2, Move, PanelRightClose, RefreshCw, RotateCcw, Search } from 'lucide-react'
+import { Check, ClipboardPaste, ExternalLink, FileUp, Link2, LockKeyhole, Maximize2, Move, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { displayLyricsOffset, listenedLyricsOffset } from '../lib/listened-offset'
 import { decodeLyricFile, importLyricFiles, importMessage } from '../lib/lyrics-import'
@@ -153,11 +153,6 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
     const next = settings.enabledLanguages.includes(code) ? settings.enabledLanguages.filter(x => x !== code) : [...settings.enabledLanguages, code]
     patchSettings({ enabledLanguages: next })
   }
-  const toggleOverlay = async () => {
-    const next = !settings.overlayVisible
-    patchSettings({ overlayVisible: next })
-    await (next ? window.syllable.overlay.show() : window.syllable.overlay.hide())
-  }
   const resizeOverlay = (width: number, height: number) => {
     patchSettings({ overlayWidth: width, overlayHeight: height })
     void window.syllable.overlay.setSize(width, height)
@@ -185,7 +180,7 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
 
   const tabs: Array<{ id: PanelTab; label: string }> = [{ id: 'lyrics', label: t('歌词') }, { id: 'timing', label: t('同步') }, { id: 'overlay', label: t('悬浮窗') }, { id: 'connect', label: t('连接') }]
   return <aside className="settings-panel">
-    <div className="panel-heading"><div><span>NOW PLAYING</span><h2>{t('显示与同步')}</h2></div>{onCollapse && <button className="panel-collapse" title={t('收起设置面板，歌词区更宽')} aria-label={t('收起设置面板')} onClick={onCollapse}><PanelRightClose size={18} /></button>}</div>
+    <div className="panel-heading"><h2>{t('显示与同步')}</h2>{onCollapse && <button className="panel-collapse" title={t('收起设置面板，歌词区更宽')} aria-label={t('收起设置面板')} onClick={onCollapse}><X size={16} /></button>}</div>
     <div className="panel-tabs" role="tablist" aria-label={t('设置分类')}>{tabs.map(item => <button key={item.id} role="tab" id={`panel-tab-${item.id}`} aria-selected={tab === item.id} aria-controls="panel-body" onClick={() => selectTab(item.id)}>{item.label}</button>)}</div>
     <div className="panel-body" id="panel-body" role="tabpanel" aria-labelledby={`panel-tab-${tab}`}>
       {tab === 'lyrics' && <>
@@ -296,8 +291,5 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
     </div>
     {/* Outside the tabs: the overlay's "settings" button switches the tab, and what was pasted must not go with it. */}
     {pasteLanguage && <PasteTranslation language={pasteLanguage} onClose={() => setPasteLanguage(null)} />}
-    <div className="panel-footer">
-      <button className="wide-button primary" onClick={toggleOverlay}>{settings.overlayVisible ? <EyeOff size={17} /> : <Eye size={17} />}{settings.overlayVisible ? t('隐藏桌面歌词') : t('显示桌面歌词')}</button>
-    </div>
   </aside>
 })

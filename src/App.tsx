@@ -1,10 +1,10 @@
-import { memo, useCallback, useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type DragEvent } from 'react'
 import './app.css'
 import { localizeLabel, sourceLabel } from './lib/source-label'
 import { t, tk } from './lib/i18n'
-import { Languages, Maximize2, Minimize2, PanelRightOpen, PencilLine, Radio, Search, Sparkles } from 'lucide-react'
+import { Maximize2, Minimize2, PencilLine, Radio, Search, SlidersHorizontal, Sparkles } from 'lucide-react'
 import { Titlebar } from './components/Titlebar'
-import { Sidebar, type AppView } from './components/Sidebar'
+import { SETTINGS_VIEWS, Sidebar, type AppView } from './components/Sidebar'
 import { ClockedLyricsStage, ClockedLyricsEditor, ClockedPlayerBar } from './components/PlaybackSurfaces'
 import { PANEL_TAB_EVENT, SettingsPanel, TAB_KEY } from './components/SettingsPanel'
 import { SourceMenu } from './components/SourceMenu'
@@ -34,24 +34,10 @@ import type { LyricLine, LyricsDocument } from './types'
 
 const VIEW_TITLES: Record<AppView, string> = { now: tk('正在播放'), browse: tk('查歌词'), library: tk('歌词资料库'), sources: tk('歌词源'), settings: tk('偏好设置'), help: tk('帮助与诊断') }
 const PANEL_KEY = 'syllable-ui-panel-collapsed'
-const readPanelCollapsed = () => { try { return localStorage.getItem(PANEL_KEY) === '1' } catch { return false } }
+// The panel is opened when it is wanted: only a stored "open" shows it at start.
+const readPanelCollapsed = () => { try { return localStorage.getItem(PANEL_KEY) !== '0' } catch { return true } }
 const FOCUS_KEY = 'syllable-ui-focus'
 const readFocus = () => { try { return localStorage.getItem(FOCUS_KEY) === '1' } catch { return false } }
-
-/**
- * Blurred album art behind the whole window. The previous cover stays under
- * the new one while it fades in, so a song change never flashes to black.
- * A missing cover (thumbnail not delivered yet) keeps the last one.
- */
-const Backdrop = memo(function Backdrop({ cover }: { cover?: string }) {
-  const [layers, setLayers] = useState<string[]>(() => cover ? [cover] : [])
-  useEffect(() => {
-    if (cover) setLayers(current => current[current.length - 1] === cover ? current : [...current.slice(-1), cover])
-  }, [cover])
-  return <div className="app-backdrop" aria-hidden="true">
-    {layers.map(url => <div key={url} className="app-backdrop-art" style={{ backgroundImage: `url(${JSON.stringify(url)})` }} />)}
-  </div>
-})
 
 export function App() {
   recordSurfaceRender('shell')
@@ -129,7 +115,6 @@ export function App() {
   const mixLabel = playback?.transition ? 'MIX' : ''
   // Singles often repeat the title as the album name; say it once.
   const showAlbum = Boolean(headingAlbum) && headingAlbum.trim().toLowerCase() !== headingTitle.trim().toLowerCase()
-  const trackCount = activeLyrics?.tracks.length ?? 0
   // The badge names the provider on screen ("网易云音乐"); imported or edited lyrics keep their own label.
   const shownSource = (activeLyrics?.tracks.find(track => track.kind === 'original') ?? activeLyrics?.tracks[0])?.source
   const shownProvider = LYRICS_SOURCES.find(item => item.id === lyricsSourceIdOf(shownSource))?.label
@@ -175,13 +160,15 @@ export function App() {
     return () => clearInterval(resetDemo)
   }, [demoMode])
 
-  return <div className="app-shell" onDragOver={event => event.preventDefault()} onDrop={event => void importDroppedLyrics(event)} style={{ '--lyric-size': `${settings.fontSize}px` } as React.CSSProperties}>
-    <Backdrop cover={playback?.track?.coverUrl || undefined} />
+  const panelButton = <button className="header-icon header-panel" aria-pressed={!panelCollapsed} aria-label={panelCollapsed ? t('展开设置面板') : t('收起设置面板')} title={panelCollapsed ? t('显示与同步：语言、校准、悬浮窗') : t('收起设置面板')} onClick={togglePanel}><SlidersHorizontal size={16} /></button>
+  const settingsView = SETTINGS_VIEWS.includes(view)
+  return <div className={`app-shell view-${view}`} onDragOver={event => event.preventDefault()} onDrop={event => void importDroppedLyrics(event)} style={{ '--lyric-size': `${settings.fontSize}px` } as React.CSSProperties}>
     <Titlebar title={t(VIEW_TITLES[view])} />
     <div className={`body-grid ${panelCollapsed ? 'panel-collapsed' : ''} ${focusActive ? 'focus-mode' : ''}`}>
       <Sidebar active={view} onChange={setView} news={news} />
       <main className="main-content">
-        {view === 'browse' ? <BrowseView /> : view === 'library' || view === 'sources' ? <LibraryView mode={view} openEditor={openEditor} onRead={readSaved} /> : view === 'settings' || view === 'help' ? <InfoView mode={view} openEditor={openEditor} /> : <>
+        {settingsView && <div className="page-tabs" role="tablist" aria-label={t('设置')}>{SETTINGS_VIEWS.map(item => <button key={item} role="tab" aria-selected={view === item} onClick={() => setView(item)}>{t(VIEW_TITLES[item])}{item === 'help' && news && <i className="nav-news" />}</button>)}<span />{panelButton}</div>}
+        {view === 'browse' ? <BrowseView panelButton={panelButton} /> : view === 'library' || view === 'sources' ? <LibraryView mode={view} openEditor={openEditor} onRead={readSaved} /> : view === 'settings' || view === 'help' ? <InfoView mode={view} openEditor={openEditor} /> : <>
         <div className="now-header">
           <div className="now-track-heading">
             <div className="header-cover">{playback?.track?.coverUrl ? <img src={playback.track.coverUrl} /> : <BrandMark size={40} title="Syllable" />}</div>
@@ -191,16 +178,15 @@ export function App() {
             <p><span {...artistPresentation}>{playback?.track?.artist ?? t('连接 Spotify 后自动开始')}</span>{(showAlbum || !playback?.track) && <><i /><span {...albumPresentation}>{playback?.track?.album ?? 'Syllable'}</span></>}</p>
             </div>
           </div>
-          <div className="source-badges">{demoMode && <span className="not-connected">{t('打开 Spotify 桌面端并播放歌曲')}</span>}{(demoMode || !playback?.track) && <button className="header-browse" title={t('不用播放，搜索一首歌看歌词')} onClick={() => setView('browse')}><Search size={13} />{t('查歌词')}</button>}{mixLabel && <span title={t('这首歌带有 Spotify 自定义转场')}><Sparkles size={13} />{mixLabel}</span>}<SourceMenu document={activeLyrics} label={sourceText} disabled={demoMode || !playback?.track} onSelect={setLyricsSource} onSearch={openEditor} />{trackCount > 0 && <span className="track-count" title={activeLyrics?.tracks.map(track => localizeLabel(track.label)).join(' · ')}><Languages size={13} />{t('{count} 条轨道', { count: trackCount })}</span>}<button className="header-focus" aria-pressed={focusActive} aria-label={t('专注模式')} title={focusActive ? t('退出专注模式（Esc 或 F11）') : t('专注模式：只显示歌词（F11）')} onClick={toggleFocus}>{focusActive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button><button className="header-edit" title={t('搜索歌词、编辑与逐行校时')} onClick={openEditor}><PencilLine size={14} />{t('编辑')}</button></div>
+          <div className="source-badges">{status.tone !== 'neutral' && <span className={`timing-chip tone-${status.tone}`} title={status.title}>{status.tone === 'listening' && <span className="listen-pulse" />}{status.label}</span>}{demoMode && <span className="not-connected">{t('打开 Spotify 桌面端并播放歌曲')}</span>}{(demoMode || !playback?.track) && <button className="header-browse" title={t('不用播放，搜索一首歌看歌词')} onClick={() => setView('browse')}><Search size={13} />{t('查歌词')}</button>}{mixLabel && <span title={t('这首歌带有 Spotify 自定义转场')}><Sparkles size={13} />{mixLabel}</span>}<SourceMenu document={activeLyrics} label={sourceText} disabled={demoMode || !playback?.track} onSelect={setLyricsSource} onSearch={openEditor} /><button className="header-icon header-focus" aria-pressed={focusActive} aria-label={t('专注模式')} title={focusActive ? t('退出专注模式（Esc 或 F11）') : t('专注模式：只显示歌词（F11）')} onClick={toggleFocus}>{focusActive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button><button className="header-icon header-edit" aria-label={t('编辑')} title={t('搜索歌词、编辑与逐行校时')} onClick={openEditor}><PencilLine size={15} /></button>{panelButton}</div>
         </div>
         <div className={`lyric-card ${settings.mainAlignment === 'center' ? 'lyrics-centered' : ''}`}>
-          <div className={`card-watermark tone-${status.tone}`} title={status.title}>{status.tone === 'listening' ? <span className="listen-pulse" /> : <Sparkles size={14} />} {status.label}</div>
         <ClockedLyricsStage playback={playback} document={shownLyrics} offsetMs={lyricOffset} sessionCalibration={sessionCalibration} enabled={settings.enabledLanguages} romanization={settings.romanization} onRetry={retryCurrentLyrics}
           onSeekLine={seekLine} seekLabel={seekLabel} onSearch={openEditor} />
         </div>
         </>}
       </main>
-      {panelCollapsed ? <aside className="settings-rail"><button title={t('展开设置面板')} aria-label={t('展开设置面板')} onClick={togglePanel}><PanelRightOpen size={18} /></button></aside> : <SettingsPanel onCollapse={togglePanel} />}
+      {!panelCollapsed && <SettingsPanel onCollapse={togglePanel} />}
     </div>
     <ClockedPlayerBar playback={playback} demoMode={demoMode} />
     {editorOpen && <ClockedLyricsEditor playback={playback} document={activeLyrics} offsetMs={lyricOffset} sessionCalibration={sessionCalibration} />}

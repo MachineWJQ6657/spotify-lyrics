@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Syllable is a desktop lyrics client for Spotify on Windows. Play a song in the Spotify desktop app and Syllable finds synced lyrics for it, showing them line by line in its main window and in a transparent, always-on-top overlay. The original, a Chinese translation and Japanese romaji can be shown together.
 
-Current version: 0.4.93
+Current version: 0.4.94
 
 ## Features
 
@@ -17,14 +17,14 @@ Current version: 0.4.93
 - **Lyrics library**: the lyrics and calibration of the songs you played are kept on your computer and can be exported as a backup and imported again.
 - **Editing and import**: search candidate lyrics, edit words and timing line by line, or drop LRC files into the window.
 - **Pasting a translation**: when a song has no translation in a language (English, say), find one in your browser, copy it and paste it in; the app puts it on the lyrics line by line. An English translation of a Japanese song is matched by meaning, so its line breaks need not be the song's.
-- **Interface language**: Chinese or English, chosen in Preferences; follows the system by default.
+- **Interface language**: Chinese or English, chosen under Preferences on the settings page; follows the system by default.
 
 ## Usage
 
 1. Open the Spotify desktop app for Windows and play a song.
 2. Start Syllable. The main window shows the song's lyrics.
-3. Pick the languages to show in the panel on the right and click "Show desktop lyrics" to open the overlay.
-4. If the lyrics are wrong, switch sources in the menu next to the song title, or click "Edit" to search and retime by hand.
+3. Open the "Display and sync" panel with the sliders button right of the song title and pick the languages to show; the "Desktop lyrics" switch at the right of the player bar opens the overlay.
+4. If the lyrics are wrong, switch sources in the menu next to the song title, or click the pencil button to search and retime by hand.
 
 | Shortcut | Action |
 |---|---|
@@ -69,7 +69,7 @@ When you need Spotify Connect (for example, the song plays on another device), c
 
 1. Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard).
 2. Add the Redirect URI `http://127.0.0.1:43821/callback`.
-3. Enter the Client ID under "Connection" in Syllable's right-hand panel and connect.
+3. Enter the Client ID under "Connect" in Syllable's "Display and sync" panel and connect.
 
 The PKCE flow is used; no Client Secret is needed or stored.
 

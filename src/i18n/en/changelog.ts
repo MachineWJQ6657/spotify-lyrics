@@ -1,5 +1,11 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.94': [
+    'A new layout for the main window: the navigation is a column of icons (Now playing, Find lyrics, Lyrics library, Settings), the lyrics take the whole width, and the song title and source are one row. The ground is a plain colour; the album art is no longer behind the window.',
+    'The "Display and sync" panel opens when it is wanted: the sliders button right of the song title opens it, the same button or the close button on the panel puts it away. Each group of settings is on a card, and the lyric languages are a list of tick boxes.',
+    'The player bar has a "Desktop lyrics" switch at its right, so the overlay can be shown or hidden from any page. The song title and cover appear once on the Now playing page; on other pages they stay in the bar.',
+    'Preferences, Lyric sources and Help are under the settings icon, as a row of tabs. Chinese interface text uses Noto Sans SC, which has the weights between regular and bold.'
+  ],
   '0.4.93': [
     'A set of new rules for reading Japanese; the kana row, furigana and the romaji row change together. Words the dictionary cut in the middle are read as whole words: 失くす as "nakusu" (it was "shitsu kusu"), 愛おしい as "itooshii", 征く as "yuku", 彷徨う as "samayou". Spellings the dictionary does not know have readings now: 騒めく, 揺蕩う, 取り憑く, 儘 and others.',
     'A kanji that was taken for the end of a compound and read the Chinese-derived way is read as the word it is on its own: "iro" in 夏色, "ima" in 今 空の下, "toki" in もう時が, "ba" in 踏み場. 君の側に is "soba"; 向こう側 stays "gawa".',

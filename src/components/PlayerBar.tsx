@@ -7,6 +7,7 @@ import { hasKana, scriptPresentation } from '../lib/script'
 import { BrandMark } from './BrandMark'
 import { isShortcutTarget, seekPlayback } from '../lib/seek'
 import { t } from '../lib/i18n'
+import { toggleDesktopLyrics } from '../lib/desktop-lyrics'
 
 export function PlayerBar({ playback, position, positionNow, demoMode, onTrackWidth }: { playback: PlaybackSnapshot | null; position: number; positionNow?: () => number; demoMode: boolean; onTrackWidth?: (width: number) => void }) {
   // Commands use the clock as it is now: the rendered position can be up to a second old.
@@ -28,6 +29,7 @@ export function PlayerBar({ playback, position, positionNow, demoMode, onTrackWi
   const commandLockUntil = useRef(0)
   const pendingReleaseTimer = useRef<number | undefined>(undefined)
   const setPlayback = useAppStore(state => state.setPlayback)
+  const overlayVisible = useAppStore(state => state.settings.overlayVisible)
   const progressTrack = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const element = progressTrack.current
@@ -129,7 +131,7 @@ export function PlayerBar({ playback, position, positionNow, demoMode, onTrackWi
       <div><strong {...titlePresentation}>{track?.name ?? t('等待播放')}</strong><span {...artistPresentation}>{track?.artist ?? 'Spotify'}</span></div>
     </div>
     <div className="transport">
-      <div className="transport-buttons"><button disabled={busy || Boolean(pendingSkipTrackId)} title={t('上一首（播放超过 3 秒时先回到开头）')} onClick={() => void command('previous')}><SkipBack size={17} /></button><button disabled={busy || Boolean(pendingSkipTrackId)} title={playback?.isPlaying ? t('暂停') : t('播放')} className="play-button" onClick={() => void command(playback?.isPlaying ? 'pause' : 'play')}>{busy ? <LoaderCircle className="spin-icon" size={16} /> : playback?.isPlaying ? <Pause size={17} fill="currentColor" /> : <Play size={17} fill="currentColor" />}</button><button disabled={busy || Boolean(pendingSkipTrackId)} title={pendingSkipTrackId ? t('正在等待 Spotify 换曲…') : t('下一首')} onClick={() => void command('next')}><SkipForward size={17} /></button></div>
+      <div className="transport-buttons"><button disabled={busy || Boolean(pendingSkipTrackId)} title={t('上一首（播放超过 3 秒时先回到开头）')} onClick={() => void command('previous')}><SkipBack size={19} /></button><button disabled={busy || Boolean(pendingSkipTrackId)} title={playback?.isPlaying ? t('暂停') : t('播放')} className="play-button" onClick={() => void command(playback?.isPlaying ? 'pause' : 'play')}>{busy ? <LoaderCircle className="spin-icon" size={16} /> : playback?.isPlaying ? <Pause size={19} fill="currentColor" /> : <Play size={19} fill="currentColor" />}</button><button disabled={busy || Boolean(pendingSkipTrackId)} title={pendingSkipTrackId ? t('正在等待 Spotify 换曲…') : t('下一首')} onClick={() => void command('next')}><SkipForward size={19} /></button></div>
       <div className={`progress-row ${pendingSkipTrackId ? 'transport-pending' : ''}`}><span>{formatTime(position)}</span><div ref={progressTrack} className="progress-track" onClick={event => { if (!pendingSkipTrackId) seek(event) }}
         onMouseMove={event => { if (playback?.track) setHoverMs(pointerMs(event)) }} onMouseLeave={() => setHoverMs(null)}>
         <i style={{ width: `${Math.min(100, position / duration * 100)}%` }} />
@@ -137,6 +139,9 @@ export function PlayerBar({ playback, position, positionNow, demoMode, onTrackWi
       </div><span>{formatTime(duration)}</span></div>
       {error && <div className="player-error"><AlertTriangle size={10} />{error}</div>}
     </div>
-    <div className="device" title={t('空格 播放/暂停 · ← → 快退/快进 5 秒')}><Laptop2 size={16} /><span>{playback?.deviceName ?? 'Spotify Connect'}</span></div>
+    <div className="bar-side">
+      <div className="device" title={t('空格 播放/暂停 · ← → 快退/快进 5 秒')}><Laptop2 size={15} /><span>{playback?.deviceName ?? 'Spotify Connect'}</span></div>
+      <label className="bar-overlay" title={overlayVisible ? t('隐藏桌面歌词') : t('显示桌面歌词')}><span>{t('桌面歌词')}</span><button aria-label={t('桌面歌词')} aria-pressed={overlayVisible} className={`switch ${overlayVisible ? 'on' : ''}`} onClick={() => void toggleDesktopLyrics()}><i /></button></label>
+    </div>
   </footer>
 }

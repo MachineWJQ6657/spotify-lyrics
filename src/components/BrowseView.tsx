@@ -36,7 +36,7 @@ function SongRow({ name, artist, album, cover, tags, onOpen }: { name: string; a
   </article>
 }
 
-function Reader() {
+function Reader({ panelButton }: { panelButton?: React.ReactNode }) {
   const reading = useBrowseStore(state => state.reading)!
   const close = useBrowseStore(state => state.close)
   const openHit = useBrowseStore(state => state.openHit)
@@ -96,6 +96,7 @@ function Reader() {
       <div className="source-badges">
         {source && reading.status === 'ready' && <span title={t('这份歌词的来源')}>{source}</span>}
         {text && reading.status === 'ready' && <button className="header-edit" onClick={() => void copy()}>{copied === 'done' ? <Check size={13} /> : <Copy size={13} />}{copied === 'done' ? t('已复制') : copied === 'failed' ? t('复制失败') : t('复制歌词')}</button>}
+        {panelButton}
       </div>
     </div>
     <div className={`lyric-card ${settings.mainAlignment === 'center' ? 'lyrics-centered' : ''}`}>
@@ -107,7 +108,9 @@ function Reader() {
   </>
 }
 
-export function BrowseView() {
+export function BrowseView({ panelButton }: {
+  /** The button that opens the display settings; shown with a song's lyrics. */
+  panelButton?: React.ReactNode } = {}) {
   const { query, searchedQuery, hits, failed, searching, searchError, reading, setQuery, search, openHit, openSaved } = useBrowseStore()
   const library = useAppStore(state => state.library)
   const saved = useMemo(() => Object.values(library).filter(hasReadableLyrics).sort((a, b) => (b.updatedAt ?? 0) - (a.updatedAt ?? 0)), [library])
@@ -115,7 +118,7 @@ export function BrowseView() {
   const matchingSaved = useMemo(() => saved.filter(document => matchesLibraryQuery(document, typed)), [saved, typed])
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => { if (!reading) input.current?.focus() }, [reading])
-  if (reading) return <Reader />
+  if (reading) return <Reader panelButton={panelButton} />
 
   const hitTags = (hit: SongHit) => [hitDuration(hit.durationMs), ...hit.sources.map(source => t(CATALOGUE_LABEL[source] ?? source)), ...(hit.instrumental ? [t('纯音乐')] : [])].filter(Boolean)
   const failedNames = failed.map(source => t(CATALOGUE_LABEL[source] ?? source)).join(t('、'))

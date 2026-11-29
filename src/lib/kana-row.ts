@@ -1,10 +1,15 @@
 import type { LyricsDocument, LyricTrack } from '../types'
+import { kanaOfMarked, rubyOfMarked } from './reading-marks'
 
 /**
  * The kana row: a Japanese lyric line as it is written in kana, shown under
  * the line like romaji. It is made from the original each time a song is shown
  * (the main process analyses the lines, see electron/romanizer.ts) and is not
  * part of the saved document: nothing to migrate, nothing a lookup can lose.
+ *
+ * The readings arrive marked on their kanji (lib/reading-marks.ts). Shown as a
+ * row, they stand in place of the kanji; shown as furigana (`withFurigana`),
+ * they go over the kanji of the line itself and there is no row.
  */
 export const KANA_LANGUAGE = 'kana'
 
@@ -28,11 +33,35 @@ const compact = (text: string) => text.replace(/\s+/g, '')
 export function kanaTrack(original: LyricTrack, readings: readonly string[]): LyricTrack | null {
   if (readings.length !== original.lines.length) return null
   const lines = original.lines.map((line, index) => {
-    const reading = (readings[index] ?? '').replace(/\s+/g, ' ').trim()
+    const reading = kanaOfMarked(readings[index] ?? '').replace(/\s+/g, ' ').trim()
     return { startMs: line.startMs, endMs: line.endMs, text: reading && compact(reading) !== compact(line.text) ? reading : '' }
   })
   if (!lines.some(line => line.text)) return null
   return { id: `${original.id}-kana`, language: KANA_LANGUAGE, label: 'かな', kind: 'kana', source: 'Kuromoji', lines } // i18n-ignore: a track label in its own script
+}
+
+/** What the analysis reads: look-alike radical characters are the kanji they stand for, and the ends are trimmed. */
+const analysed = (text: string) => text.replace(/[\u2e80-\u2fdf]/g, character => character.normalize('NFKC')).trim()
+
+/**
+ * The document as it is shown with furigana: each line of the original carries
+ * its stretches and the readings over them. A line keeps its plain text when
+ * it has no kanji to read, is timed word by word (its words are drawn one by
+ * one), or prints its readings itself (翅（はね）: the analysis took the
+ * brackets for the reading, so what it read is no longer the line).
+ */
+export function withFurigana(document: LyricsDocument, original: LyricTrack, readings: readonly string[]): LyricsDocument {
+  if (readings.length !== original.lines.length) return document
+  let any = false
+  const lines = original.lines.map((line, index) => {
+    if (line.words?.length) return line
+    const ruby = rubyOfMarked(readings[index] ?? '')
+    if (!ruby.some(part => part.reading) || ruby.map(part => part.text).join('') !== analysed(line.text)) return line
+    any = true
+    return { ...line, ruby }
+  })
+  if (!any) return document
+  return { ...document, tracks: document.tracks.filter(track => track.kind !== 'kana').map(track => track === original ? { ...original, lines } : track) }
 }
 
 /** A row that was shown: the song, the texts it was made for and their readings. */

@@ -1,7 +1,11 @@
 export type LanguageCode = 'ja' | 'romaji' | 'zh-Hans' | 'en' | string
 
 export interface LyricWord { text: string; startMs: number; endMs?: number }
-export interface LyricLine { startMs: number; endMs?: number; text: string; words?: LyricWord[] }
+export interface LyricLine {
+  startMs: number; endMs?: number; text: string; words?: LyricWord[]
+  /** The line in stretches with the readings that go over its kanji (furigana). Only on a document as it is shown, never stored (lib/kana-row.ts). */
+  ruby?: Array<{ text: string; reading?: string }>
+}
 export interface LyricTrack {
   id: string; language: LanguageCode; label: string; kind: 'original' | 'translation' | 'romanization' | 'kana'; lines: LyricLine[]; source: string
   /** Generated readings only. Provider or explicitly edited romaji retain ownership. */
@@ -149,6 +153,8 @@ export interface AppSettings {
   backgroundOpacity: number
   textOpacity: number
   textEffect: 'none' | 'shadow' | 'outline'
+  /** Kana for Japanese lyrics goes over the kanji (furigana) instead of in a row of its own. */
+  kanaAbove?: boolean
   /** A colour (#rrggbb) for a row of the desktop lyrics; a row without one keeps its default (lib/overlay-colors.ts). */
   overlayColors?: Partial<Record<'original' | 'sung' | 'kana' | 'romaji' | 'translation' | 'next', string>>
   fontWeight: number

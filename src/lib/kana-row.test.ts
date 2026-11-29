@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withKanaTrack } from './kana-row'
+import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withFurigana, withKanaTrack } from './kana-row'
+import { READING_CLOSE, READING_MID, READING_OPEN } from './reading-marks'
 import { alignSecondaryTrack, visibleTracks } from './lyrics'
 import type { LyricsDocument, LyricTrack } from '../types'
 
@@ -67,5 +68,50 @@ describe('the kana row', () => {
     expect(keptKanaReadings(shown, 'song', ['今日は晴れ', '駅まで歩く'])).toBeUndefined()
     expect(keptKanaReadings(null, 'song', shown.texts)).toBeUndefined()
     expect(keptKanaReadings({ ...shown, trackId: '' }, '', shown.texts)).toBeUndefined()
+  })
+
+  describe('as furigana', () => {
+    const mark = (text: string, reading: string) => `${READING_OPEN}${text}${READING_MID}${reading}${READING_CLOSE}`
+    const original = { id: 'original', language: 'ja', label: '', kind: 'original' as const, source: 's', lines: [
+      { startMs: 0, text: '駅まで歩く' }, { startMs: 4000, text: 'ねえ ねえ' }, { startMs: 8000, text: ' 翅（はね）を広げて ' },
+      { startMs: 12_000, text: '夜の街', words: [{ startMs: 12_000, text: '夜の' }, { startMs: 13_000, text: '街' }] }, { startMs: 16_000, text: '' }
+    ] }
+    const romaji = { id: 'r', language: 'romaji', label: '', kind: 'romanization' as const, source: 's', lines: [{ startMs: 0, text: 'eki made aruku' }] }
+    const kanaRow = { id: 'k', language: 'kana', label: '', kind: 'kana' as const, source: 's', lines: [{ startMs: 0, text: 'えきまであるく' }] }
+    const document = { trackId: 'song', offsetMs: 0, tracks: [original, romaji, kanaRow] }
+    const readings = [`${mark('駅', 'えき')}まで${mark('歩', 'ある')}く`, 'ねえ ねえ', `はねを${mark('広', 'ひろ')}げて`, `${mark('夜', 'よる')}の${mark('街', 'まち')}`, '']
+
+    it('puts the readings on the lines of the original and shows no kana row', () => {
+      const shown = withFurigana(document, original, readings)
+      expect(shown.tracks.map(track => track.kind)).toEqual(['original', 'romanization'])
+      const lines = shown.tracks[0].lines
+      expect(lines[0].ruby).toEqual([{ text: '駅', reading: 'えき' }, { text: 'まで' }, { text: '歩', reading: 'ある' }, { text: 'く' }])
+      expect(lines[0]).toMatchObject({ startMs: 0, text: '駅まで歩く' })
+      // No kanji: the line is drawn as it is.
+      expect(lines[1].ruby).toBeUndefined()
+      // The line prints its own reading in brackets: what was analysed is not the line.
+      expect(lines[2].ruby).toBeUndefined()
+      // Timed word by word: its words are drawn one by one.
+      expect(lines[3].ruby).toBeUndefined()
+      expect(lines[3].words).toHaveLength(2)
+      // Nothing of the stored document is touched.
+      expect(original.lines[0]).toEqual({ startMs: 0, text: '駅まで歩く' })
+      expect(document.tracks).toHaveLength(3)
+    })
+
+    it('reads look-alike radical characters as the kanji they stand for', () => {
+      const radical = { ...original, lines: [{ startMs: 0, text: 'まだ' + String.fromCharCode(0x2f92) + 'ていない' }] }
+      const shown = withFurigana({ ...document, tracks: [radical] }, radical, [`まだ${mark('見', 'み')}ていない`])
+      expect(shown.tracks[0].lines[0].ruby).toEqual([{ text: 'まだ' }, { text: '見', reading: 'み' }, { text: 'ていない' }])
+    })
+
+    it('is the document itself when no line has a reading, or the readings are for another text', () => {
+      expect(withFurigana(document, original, ['駅まで歩く', 'ねえ ねえ', 'x', 'y', ''])).toBe(document)
+      expect(withFurigana(document, original, readings.slice(1))).toBe(document)
+    })
+
+    it('makes the kana row from the same marked readings', () => {
+      expect(kanaTrack(original, readings)?.lines.map(line => line.text)).toEqual(['えきまであるく', '', 'はねをひろげて', 'よるのまち', ''])
+    })
   })
 })

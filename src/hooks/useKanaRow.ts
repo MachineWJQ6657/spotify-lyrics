@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LyricsDocument } from '../types'
-import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withKanaTrack, type ShownKana } from '../lib/kana-row'
+import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withFurigana, withKanaTrack, type ShownKana } from '../lib/kana-row'
 
 /** Readings this window already has, by the lyric text they belong to: a song shown again has its row at once. */
 const made = new Map<string, readonly string[]>()
@@ -19,8 +19,9 @@ export function rememberKana(key: string, readings: readonly string[]) {
 export function forgetKana() { made.clear() }
 
 /**
- * The document with its kana row, when the "kana" lyric language is on and the
- * song is Japanese; otherwise the document itself. The row arrives a moment
+ * The document with its kana, when the "kana" lyric language is on and the
+ * song is Japanese; otherwise the document itself. The kana is a row under
+ * each line, or with `above` furigana over the kanji of the line itself. The row arrives a moment
  * after the lyrics the first time (the analysis runs in the main process) and
  * the lyrics are shown without it until then.
  *
@@ -29,7 +30,7 @@ export function forgetKana() { made.clear() }
  * request is a whole-song job on the one dictionary the romaji and the
  * listening analysis also wait for.
  */
-export function useKanaRow(document: LyricsDocument | null, enabled: readonly string[]): LyricsDocument | null {
+export function useKanaRow(document: LyricsDocument | null, enabled: readonly string[], above = false): LyricsDocument | null {
   const original = useMemo(() => kanaSource(document, enabled), [document, enabled])
   const texts = useMemo(() => original ? kanaRequest(original) : [], [original])
   const key = useMemo(() => original ? texts.join('\n') : '', [original, texts])
@@ -42,7 +43,7 @@ export function useKanaRow(document: LyricsDocument | null, enabled: readonly st
   const [, setArrived] = useState(0)
   useEffect(() => {
     if (!original || !key || made.has(key)) return
-    const ask = window.syllable?.lyrics?.kana
+    const ask = window.syllable?.lyrics?.readings
     if (!ask) return
     let current = true
     let retry: number | undefined
@@ -66,7 +67,8 @@ export function useKanaRow(document: LyricsDocument | null, enabled: readonly st
   const readings = ready ?? kept
   return useMemo(() => {
     if (!document || !original || !readings) return document
+    if (above) return withFurigana(document, original, readings)
     const track = kanaTrack(original, readings)
     return track ? withKanaTrack(document, track) : document
-  }, [document, original, readings])
+  }, [document, original, readings, above])
 }

@@ -217,6 +217,9 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 /* The kana row is a reading like romaji and takes its colours; it is set in the lyric's own Japanese face at the size of a translation row. */
 .lyric-secondary.kana { color: rgba(255, 255, 255, .62); }
 .lyric-group.active .lyric-secondary.kana { color: var(--sy-accent-text); }
+/* Furigana: the same reading over the kanji of the line itself. It is not part of what a selection copies. */
+.lyric-primary rt { font-size: .4em; font-weight: 500; letter-spacing: 0; line-height: 1.15; color: rgba(255, 255, 255, .62); user-select: none; -webkit-user-select: none; }
+.lyric-group.active .lyric-primary rt { color: var(--sy-accent-text); }
 
 /* Lyric text can be selected (the row menu copies the selection); the rest of the window cannot. */
 .lyrics-viewport .lyric-primary, .lyrics-viewport .lyric-secondary { user-select: text; }

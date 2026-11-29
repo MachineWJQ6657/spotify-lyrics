@@ -2,6 +2,7 @@ import { createRequire } from 'node:module'
 import { Worker } from 'node:worker_threads'
 import { applyFuriganaReadings, romanizeJapaneseWords } from './japanese-romaji'
 import { t } from '../src/lib/i18n'
+import { kanaOfMarked } from '../src/lib/reading-marks'
 
 const nodeRequire = createRequire(import.meta.url)
 export interface JapaneseWord {
@@ -97,7 +98,7 @@ function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal
             continue
           }
           output.push(romanizeWords(tokens, toRomaji))
-          kana.push(romanizeWords(tokens, toRomaji, true))
+          kana.push(romanizeWords(tokens, toRomaji, 'ruby'))
         }
         parentPort.postMessage(workerData.mode === 'romanize' ? { output, kana } : { output })
       })().catch(error => parentPort.postMessage({ error: error && error.message ? error.message : String(error) }))
@@ -217,12 +218,13 @@ export function romanizeLines(lines: string[]): Promise<string[]> {
 }
 
 /**
- * Each line as it is written in kana: words with kanji become their reading in
- * hiragana, the rest stays (see romanizeJapaneseWords). It comes out of the
- * same job as the romaji, so a song that had its romaji made in this session
- * needs no second dictionary, and the other way round.
+ * Each line with its readings marked on the kanji they belong to (see
+ * src/lib/reading-marks.ts and romanizeJapaneseWords): what the kana row and
+ * furigana are both made from. It comes out of the same job as the romaji, so
+ * a song that had its romaji made in this session needs no second dictionary,
+ * and the other way round.
  */
-export function kanaLines(lines: string[]): Promise<string[]> {
+export function readingLines(lines: string[]): Promise<string[]> {
   // A line that is used stays remembered, like its romaji.
   const remembered = (from: string[]) => from.every(line => kanaOfLines.has(line))
     ? from.map(line => { const value = kanaOfLines.get(line)!; rememberKana(line, value); return value })
@@ -237,6 +239,9 @@ export function kanaLines(lines: string[]): Promise<string[]> {
     return made
   })
 }
+
+/** Each line as it is written in kana: words with kanji become their reading in hiragana, the rest stays. */
+export const kanaLines = (lines: string[]): Promise<string[]> => readingLines(lines).then(marked => marked.map(kanaOfMarked))
 
 /** Test hook: forget cached readings. */
 export function clearRomanizedLineCache() { romanizedLines.clear(); kanaOfLines.clear() }

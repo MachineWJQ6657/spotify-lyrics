@@ -440,6 +440,8 @@ html:has(.overlay-controls-shell), body:has(.overlay-controls-shell),
 .overlay-shell .overlay-secondary.artist { color: color-mix(in srgb, var(--overlay-color-original, #fff) 82%, transparent); }
 .overlay-shell .karaoke-line span.sung { color: var(--overlay-color-sung, var(--spotify)); }
 .overlay-shell .overlay-secondary.kana { color: var(--overlay-color-kana, #b8f5cc); }
+/* Furigana (0.4.90): the kana over the kanji of the line, in the kana row's colour. */
+.overlay-shell .overlay-primary rt { font-size: .4em; font-weight: 600; letter-spacing: 0; line-height: 1.15; color: var(--overlay-color-kana, #b8f5cc); user-select: none; -webkit-user-select: none; }
 .overlay-shell .overlay-secondary.romanization { color: var(--overlay-color-romaji, #b8f5cc); }
 .overlay-shell .overlay-secondary.translation { color: var(--overlay-color-translation, #fff); }
 .overlay-shell .overlay-secondary.next-line { color: var(--overlay-color-next, #fff); }

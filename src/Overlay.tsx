@@ -11,6 +11,7 @@ import { displayedLyricPosition } from './lib/session-calibration'
 import { FIT_START, fitSearchStep, hidesWhilePaused, overlayContent, PAUSED_HIDE_DELAY_MS, upcomingLine, type FitSearch } from './lib/overlay-content'
 import { languagePresentation, scriptPresentation } from './lib/script'
 import { useKanaRow } from './hooks/useKanaRow'
+import { RubyText } from './components/RubyText'
 import { overlayColorVariables } from './lib/overlay-colors'
 import { msUntilNextLyricChange, wallDelayMs } from './lib/lyric-clock'
 import { activeAcousticAnchor } from './lib/clock'
@@ -25,7 +26,7 @@ export function Overlay() {
   const activeLyrics = !playback?.track || lyrics?.trackId === playback.track.id ? lyrics : null
   const offsetMs = displayLyricsOffset(activeLyrics, playback?.playbackSource === 'demo' ? settings.offsetMs : 0, settings.listenOffset !== false)
   // The kana row is made for the view, not kept in the document (hooks/useKanaRow.ts).
-  const shownLyrics = useKanaRow(activeLyrics, settings.enabledLanguages)
+  const shownLyrics = useKanaRow(activeLyrics, settings.enabledLanguages, settings.kanaAbove)
   const tracks = useMemo(() => visibleTracks(shownLyrics, settings.enabledLanguages, settings.romanization), [shownLyrics, settings.enabledLanguages, settings.romanization])
   const base = tracks.find(track => track.kind === 'original') ?? tracks[0]
   // Wake when the next line or word starts (at most 500 ms apart), not on a
@@ -254,7 +255,7 @@ export function Overlay() {
           {content.kind === 'title' ? <>
             <div lang={titlePresentation!.lang} className={`overlay-primary title-card ${titlePresentation!.className}`}>{content.title}</div>
             {content.subtitle && <div lang={scriptPresentation(content.subtitle).lang} className={`overlay-secondary artist ${scriptPresentation(content.subtitle).className}`}>{content.subtitle}</div>}
-          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.text?.trim() || '♪'}</div>}
+          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.ruby ? <RubyText parts={line.ruby} /> : line?.text?.trim() || '♪'}</div>}
           {content.kind !== 'title' && secondaries.map(({ track, line: sibling }) => {
             const shown = languagePresentation(track.language)
             return <div lang={shown.lang} className={`overlay-secondary ${track.kind} ${shown.className}`} key={track.id}>{sibling?.text}</div>

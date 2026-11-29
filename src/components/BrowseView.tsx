@@ -45,7 +45,7 @@ function Reader() {
   const savedId = reading.origin === 'library' ? reading.document?.trackId : undefined
   const saved = useAppStore(state => savedId ? state.library[savedId] : undefined)
   const document = saved ?? reading.document
-  const shownDocument = useKanaRow(document ?? null, settings.enabledLanguages)
+  const shownDocument = useKanaRow(document ?? null, settings.enabledLanguages, settings.kanaAbove)
   const track = document?.track
   const name = track?.name ?? reading.hit?.name ?? ''
   const artist = track?.artist ?? reading.hit?.artist ?? ''

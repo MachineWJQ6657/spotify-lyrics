@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.90': [
+    'New: furigana. With "Kana" switched on there is now "Where kana goes" below it: choose "Over the kanji" and each reading stands right over its kanji instead of in a row of its own; "A row of its own" is how it was. The main window, the "Find lyrics" page and the desktop lyrics all follow it.',
+    'Furigana takes the color of "Kana" under "Row colors". Selecting and copying lyrics copies the lyrics themselves, without the readings above them.',
+    'Lyrics timed word by word, and lines that already print a reading in brackets, stay as they are and get no furigana.'
+  ],
   '0.4.89': [
     'Pasting a translation reads web pages better: a chorus the page wrote once is used every time it is sung; when the translation is shorter than the song (the first half only), the later lines stay empty and the earlier ones are no longer stretched out of place; the song title, links, lines such as "Translated by…", and the original or romaji printed alongside the translation are left out.',
     'The paste window: switching to another settings tab no longer loses what was pasted; it says so when the song has changed; selected text can be dragged into the box; pasting a whole page asks for the translation only; and after placing it says how many lines are empty.',

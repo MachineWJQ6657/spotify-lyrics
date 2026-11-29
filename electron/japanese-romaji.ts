@@ -19,8 +19,13 @@ export function applyFuriganaReadings(line: string): string {
  * With `written` the line comes back as it is written in kana instead: every
  * word with kanji is replaced by its reading in hiragana, everything else
  * (kana, spaces, Latin text, punctuation) stays as it stands. Both outputs use
- * the same reading corrections, so the kana row and the romaji row agree. */
-export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading: string) => string, written = false): string {
+ * the same reading corrections, so the kana row and the romaji row agree.
+ *
+ * With `written` 'ruby' the same line comes back with each reading marked on
+ * the kanji it belongs to: U+E000, the kanji, U+E001, their reading, U+E002
+ * (private-use characters no lyric holds). Taking the readings out of the
+ * marks gives the kana line; the marks are what furigana is drawn from. */
+export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading: string) => string, written: boolean | 'ruby' = false): string {
   // IPADIC splits number+counter words and a few lyric words into pieces whose
   // isolated readings are wrong (一人 → イチ+ニン, 精々 → キヨシ+々). Checked
   // against NetEase's human romaji across a real 84-song playlist.
@@ -80,6 +85,8 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
   if (written) {
     const kanji = /[\p{Script=Han}々]/u
     const hiragana = (reading: string) => reading.replace(/[ァ-ヶ]/g, character => String.fromCharCode(character.charCodeAt(0) - 0x60))
+    // The reading in place of the kanji, or on them.
+    const read = (base: string, reading: string) => written === 'ruby' ? `\ue000${base}\ue001${reading}\ue002` : reading
     let line = ''
     let previousReading = ''
     for (let index = 0; index < merged.length; index += 1) {
@@ -87,7 +94,7 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
       const surface = token.surface_form
       if (surface === '々') {
         // Repeats a preceding single kanji; after anything else its reading is unknown and the mark stays.
-        line += previousReading && /^\p{Script=Han}$/u.test(merged[index - 1]?.surface_form ?? '') ? previousReading : surface
+        line += previousReading && /^\p{Script=Han}$/u.test(merged[index - 1]?.surface_form ?? '') ? read(surface, previousReading) : surface
         continue
       }
       previousReading = ''
@@ -102,9 +109,9 @@ export function romanizeJapaneseWords(tokens: JapaneseWord[], convert: (reading:
       const parts = surface.match(/[\p{Script=Han}々]+|[^\p{Script=Han}々]+/gu) ?? [surface]
       const spelled = parts.every(part => kanji.test(part) || /^[\p{Script=Katakana}\p{Script=Hiragana}ー]+$/u.test(part))
         ? new RegExp(`^${parts.map(part => kanji.test(part) ? '(.+)' : hiragana(part)).join('')}$`, 'u').exec(previousReading) : null
-      if (!spelled) { line += previousReading; continue }
+      if (!spelled) { line += read(surface, previousReading); continue }
       let group = 0
-      line += parts.map(part => kanji.test(part) ? spelled[group += 1] : part).join('')
+      line += parts.map(part => kanji.test(part) ? read(part, spelled[group += 1]) : part).join('')
     }
     return line.trim()
   }

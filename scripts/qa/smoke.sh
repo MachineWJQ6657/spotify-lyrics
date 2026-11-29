@@ -22,8 +22,9 @@ rm -rf "$P"; cp -r "$ROOT/.qa-test-profile" "$P"; rm -f "$P/lockfile" "$P/error.
 (nohup $EXE "--user-data-dir=$P" --remote-debugging-port=9333 --disable-features=CalculateNativeWinOcclusion $MODE "--syllable-qa-log=$ROOT/.qa-scratch/smoke.log" > "$ROOT/.qa-scratch/smoke.out" 2>&1 &)
 sleep 12
 node scripts/qa/cdp.mjs eval "=index.html" "JSON.stringify({ v: document.querySelector('.version')?.textContent, screenX, badge: document.querySelector('.source-badge em')?.textContent, groups: document.querySelectorAll('.lyric-group').length })"
-# The packaged dictionary worker: one line read into kana (expected: えきまであるいていく).
-node scripts/qa/cdp.mjs eval "=index.html" "window.syllable.lyrics.kana(['駅まで歩いて行く']).then(rows => 'packaged kana: ' + rows[0]).catch(error => 'packaged kana FAILED: ' + error.message)"
+# The packaged dictionary worker: one line with its readings marked on the kanji (lib/reading-marks.ts),
+# printed as the kana line and the number of readings (expected: えきまであるいていく, 3 readings).
+node scripts/qa/cdp.mjs eval "=index.html" "window.syllable.lyrics.readings(['駅まで歩いて行く']).then(rows => { const [open, mid, close] = [0xe000, 0xe001, 0xe002].map(code => String.fromCharCode(code)); const pieces = rows[0].split(open); const kana = pieces.map(piece => piece.includes(mid) ? piece.slice(piece.indexOf(mid) + 1).replace(close, '') : piece).join(''); return 'packaged kana: ' + kana + ' (' + (pieces.length - 1) + ' readings)' }).catch(error => 'packaged kana FAILED: ' + error.message)"
 node scripts/qa/ui-sweep.mjs 2>&1 | tail -1
 node scripts/qa/cdp.mjs eval "=index.html" "window.syllable.overlay.show()" > /dev/null; sleep 2.5
 grep -E "overlay (shown|show failed)" "$ROOT/.qa-scratch/smoke.log" | tail -1 | cut -c1-120

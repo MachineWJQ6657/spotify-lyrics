@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { toRomaji } from 'wanakana'
 import { applyFuriganaReadings, romanizeJapaneseWords } from './japanese-romaji'
 import type { JapaneseWord } from './romanizer'
+import { kanaOfMarked, rubyOfMarked, textOfMarked } from '../src/lib/reading-marks'
 
 const word = (surface_form: string, pronunciation: string, pos = '名詞', pos_detail_1 = '一般'): JapaneseWord => ({ surface_form, pronunciation, pos, pos_detail_1 })
 
@@ -167,5 +168,42 @@ describe('a line as it is written in kana', () => {
   })
   it('gives nothing for an empty line', () => {
     expect(kana([])).toBe('')
+  })
+})
+
+describe('a line with its readings marked on the kanji (furigana)', () => {
+  const read = (surface_form: string, reading?: string, pronunciation = reading, pos = '名詞'): JapaneseWord => ({ surface_form, reading, pronunciation, pos })
+  const marked = (tokens: JapaneseWord[]) => romanizeJapaneseWords(tokens, toRomaji, 'ruby')
+  const kana = (tokens: JapaneseWord[]) => romanizeJapaneseWords(tokens, toRomaji, true)
+
+  it('puts each reading on the kanji it belongs to and leaves okurigana, kana and Latin text outside', () => {
+    const tokens = [read('駅', 'エキ'), read('まで', 'マデ', 'マデ', '助詞'), read('歩い', 'アルイ', 'アルイ', '動詞'), read('て', 'テ', 'テ', '助詞'), read('行く', 'イク', 'イク', '動詞'), read(' '), read('Love')]
+    expect(rubyOfMarked(marked(tokens))).toEqual([{ text: '駅', reading: 'えき' }, { text: 'まで' }, { text: '歩', reading: 'ある' }, { text: 'いて' }, { text: '行', reading: 'い' }, { text: 'く Love' }])
+    expect(textOfMarked(marked(tokens))).toBe('駅まで歩いて行く Love')
+  })
+
+  it('splits a word of kanji and kana at its kana', () => {
+    expect(rubyOfMarked(marked([read('バス停', 'バステイ')]))).toEqual([{ text: 'バス' }, { text: '停', reading: 'てい' }])
+    expect(rubyOfMarked(marked([read('言い合い', 'イイアイ')]))).toEqual([{ text: '言', reading: 'い' }, { text: 'い' }, { text: '合', reading: 'あ' }, { text: 'い' }])
+    // A reading that does not spell the word's own kana goes over the whole word.
+    expect(rubyOfMarked(marked([read('今日は', 'コンニチワ')]))).toEqual([{ text: '今日は', reading: 'こんにちわ' }])
+  })
+
+  it('marks the iteration mark with the reading it repeats, and compounds as one word', () => {
+    expect(rubyOfMarked(marked([read('日', 'ヒ'), read('々')]))).toEqual([{ text: '日', reading: 'ひ' }, { text: '々', reading: 'ひ' }])
+    expect(rubyOfMarked(marked([read('一', 'イチ'), read('人', 'ニン'), read('で', 'デ', 'デ', '助詞')]))).toEqual([{ text: '一人', reading: 'ひとり' }, { text: 'で' }])
+  })
+
+  it('leaves a word the dictionary cannot read without a reading', () => {
+    expect(rubyOfMarked(marked([read('騒'), read('めき', 'メキ', 'メキ', '動詞')]))).toEqual([{ text: '騒めき' }])
+  })
+
+  it('is the kana line once the readings stand in place of the kanji', () => {
+    for (const tokens of [
+      [read('秋', 'アキ'), read('に', 'ニ', 'ニ', '助詞'), read('なっ', 'ナッ', 'ナッ', '動詞'), read('て', 'テ', 'テ', '助詞'), read(' '), read('冬', 'フユ')],
+      [read('バス停', 'バステイ'), read('で', 'デ', 'デ', '助詞'), read('時々', 'トキドキ')],
+      [read('何', 'ナニ'), read('て', 'テ', 'テ', '助詞'), read('こと', 'コト')],
+      [read('精', 'キヨシ'), read('々')], [read('騒'), read('めき', 'メキ', 'メキ', '動詞')], []
+    ]) expect(kanaOfMarked(marked(tokens))).toBe(kana(tokens))
   })
 })

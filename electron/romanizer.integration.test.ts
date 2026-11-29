@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { clearRomanizedLineCache, kanaLines, romanizeLines } from './romanizer'
+import { clearRomanizedLineCache, kanaLines, readingLines, romanizeLines } from './romanizer'
+import { rubyOfMarked, textOfMarked } from '../src/lib/reading-marks'
 
 const runDictionary = process.env.SYLLABLE_DICTIONARY_QA === '1' ? describe : describe.skip
 
@@ -31,6 +32,10 @@ runDictionary('real Japanese dictionary worker', () => {
     // Both are remembered: asking again starts no dictionary.
     const started = Date.now()
     expect(await kanaLines(lines)).toEqual(kana)
+    // The same analysis with each reading on its kanji: what furigana is drawn from.
+    const marked = await readingLines(lines)
+    expect(marked.map(textOfMarked)).toEqual(lines)
+    expect(rubyOfMarked(marked[1])).toEqual([{ text: '駅', reading: 'えき' }, { text: 'まで' }, { text: '歩', reading: 'ある' }, { text: 'いて' }, { text: '行', reading: 'い' }, { text: 'く Love' }])
     expect(Date.now() - started).toBeLessThan(50)
   }, 60_000)
 })

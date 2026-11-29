@@ -193,6 +193,10 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
           <label className="setting-label">{t('歌词语言')} <small>{t('可多选')}</small></label>
           <LanguageSwitches document={activeLyrics} enabled={settings.enabledLanguages} onToggle={toggleLanguage}
             onPaste={setPasteLanguage} onSearch={code => searchTranslation(code, activeLyrics?.track)} />
+          {settings.enabledLanguages.includes('kana') && <>
+            <label className="setting-label top-gap">{t('假名的位置')}</label>
+            <div className="segmented"><button className={settings.kanaAbove ? '' : 'active'} onClick={() => patchSettings({ kanaAbove: false })}>{t('单独一行')}</button><button className={settings.kanaAbove ? 'active' : ''} onClick={() => patchSettings({ kanaAbove: true })}>{t('汉字上方')}</button></div>
+          </>}
           <label className="switch-row"><div><strong>{t('日文罗马音')}</strong><span>{t('有人工版本时优先显示')}</span></div><Switch label={t('日文罗马音')} value={settings.romanization} onChange={romanization => patchSettings({ romanization })} /></label>
         </section>
         <section>

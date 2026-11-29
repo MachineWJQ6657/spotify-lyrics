@@ -63,7 +63,7 @@ export function App() {
   const activeLyrics = !playback?.track || lyrics?.trackId === playback.track.id ? lyrics : null
   const lyricOffset = displayLyricsOffset(activeLyrics, demoMode ? settings.offsetMs : 0, settings.listenOffset !== false)
   // What the lyric list shows: the document plus the kana row made for the view (hooks/useKanaRow.ts). Everything that edits or saves keeps using the document itself.
-  const shownLyrics = useKanaRow(activeLyrics, settings.enabledLanguages)
+  const shownLyrics = useKanaRow(activeLyrics, settings.enabledLanguages, settings.kanaAbove)
   const manual = currentSessionCalibration(sessionCalibration, playback, activeLyrics)
   const [view, setView] = useState<AppView>('now')
   // A dot on the help page until the list of recent updates there has been opened.

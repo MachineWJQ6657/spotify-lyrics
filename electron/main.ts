@@ -6,7 +6,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { SpotifyRateLimitError, SpotifyService } from './spotify'
 import { isLyricsSourceId, timedLyricsStats } from './lyrics-provider'
 import { fetchLyrics, lyricsThread, onLyricsWorkerReport, searchLyrics, stopLyricsWorker } from './lyrics-client'
-import { romanizeLines, kanaLines, analyzeJapaneseLines } from './romanizer'
+import { romanizeLines, kanaLines, readingLines, analyzeJapaneseLines } from './romanizer'
 import type { LocalSpotifyService } from './local-spotify'
 import { WindowBoundsStore, type StoredWindowBounds } from './store'
 import { enforceWindowsToolWindow, type ToolWindowStyleResult } from './windows-tool-window'
@@ -1762,7 +1762,7 @@ const nextTrackPrefetcher = new NextTrackPrefetcher({
     const provided = (result.additionalTracks ?? []).find(track => track.kind === 'romanization')
     const providedRows = parseLrc(provided?.syncedLyrics ?? '').length
     // The kana row comes from the same analysis: with it switched on, the next song's is made ahead as well.
-    if (provided && providedRows >= lines.length * .96) { if (Date.now() - kanaRowAskedAtMs < KANA_AHEAD_MS) await kanaLines(lines); return }
+    if (provided && providedRows >= lines.length * .96) { if (Date.now() - kanaRowAskedAtMs < KANA_AHEAD_MS) await readingLines(lines); return }
     await romanizeLines(lines)
   },
   log: message => qaLog(message)
@@ -1951,7 +1951,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   // The search page: songs by free text, from the catalogues the lookup already uses.
   ipcMain.handle('lyrics:find-songs', (_event, text: unknown) => searchSongs(text))
   ipcMain.handle('lyrics:romanize', (_event, lines: string[]) => romanizeLines(lines))
-  ipcMain.handle('lyrics:kana', (_event, lines: string[]) => { kanaRowAskedAtMs = Date.now(); return kanaLines(lines) })
+  ipcMain.handle('lyrics:readings', (_event, lines: string[]) => { kanaRowAskedAtMs = Date.now(); return readingLines(lines) })
   ipcMain.handle('lyrics:export', async (_event, filename: string, content: string) => {
     if (!mainWindow) return null
     // One save dialog for a lyric track (.lrc) and for the library backup (.json).

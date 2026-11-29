@@ -27,13 +27,25 @@ function abortError() {
   return error
 }
 
+/** Readings the song's own romaji gives for kanji of a line (src/lib/sung-readings.ts): where they start, the kanji, the reading. */
+export type SungLine = ReadonlyArray<readonly [at: number, kanji: string, reading: string]>
+
+/** One entry for each line, none for a line that is read as the dictionary reads it. */
+function validSung(sung: unknown, lines: number): sung is Array<SungLine | null | undefined> {
+  return Array.isArray(sung) && sung.length <= lines && sung.every(line => line == null || (Array.isArray(line) && line.length <= 60
+    && line.every(reading => Array.isArray(reading) && reading.length === 3 && Number.isInteger(reading[0]) && reading[0] >= 0
+      && typeof reading[1] === 'string' && reading[1].length > 0 && reading[1].length <= 20
+      && typeof reading[2] === 'string' && /^[ぁ-ゖー]{1,40}$/.test(reading[2]))))
+}
+
 /** Both consumers share the queue so only one expanded dictionary can be alive. */
-function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal?: AbortSignal }): Promise<JobOutput[M]> {
+function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal?: AbortSignal; sung?: Array<SungLine | null | undefined> }): Promise<JobOutput[M]> {
   const signal = options?.signal
   if (signal?.aborted) return Promise.reject(abortError())
   if (!Array.isArray(lines) || lines.some(line => typeof line !== 'string')) {
     return Promise.reject(new Error(t('日文分析输入格式无效')))
   }
+  const sung = options?.sung?.some(line => line?.length) ? options.sung : undefined
   if (lines.length > 400 || lines.some(line => line.length > 500)
     || lines.reduce((length, line) => length + line.length, 0) > 16_000) {
     return Promise.reject(new Error(t('日文分析输入过大（最多 400 行、16000 字，每行 500 字）')))
@@ -41,7 +53,7 @@ function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal
   if (!lines.length) return Promise.resolve([] as unknown as JobOutput[M])
   if (blockedWorker) return Promise.reject(new Error(t('上一次日文分析尚未确认退出，暂不启动新字典')))
   // Cancellable requests have independent ownership, even with identical input.
-  const key = `${mode}:${JSON.stringify(lines)}${signal ? `:${++sequence}` : ''}`
+  const key = `${mode}:${JSON.stringify(lines)}${sung ? `:${JSON.stringify(sung)}` : ''}${signal ? `:${++sequence}` : ''}`
   const existing = jobs.get(key)
   if (existing) return existing as Promise<JobOutput[M]>
   if (jobs.size >= 8) return Promise.reject(new Error(t('罗马音分析任务较多，请稍后重试')))
@@ -83,7 +95,7 @@ function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal
         const output = []
         // The same analysis also gives each line as it is written in kana.
         const kana = []
-        for (const line of workerData.lines) {
+        for (const [index, line] of workerData.lines.entries()) {
           // Only romanization reads the provider's printed furigana; analysis
           // keeps the original surface text for position-sensitive consumers.
           const tokens = await analyzer.parse(workerData.mode === 'romanize' ? furiganaReadings(line) : line)
@@ -97,7 +109,9 @@ function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal
             })))
             continue
           }
-          output.push(romanizeWords(tokens, toRomaji))
+          // The romaji with the readings that are sung otherwise; the marked line stays what the dictionary read,
+          // it is remembered for the line whatever song asks for it.
+          output.push(romanizeWords(tokens, toRomaji, false, workerData.sung && workerData.sung[index] || undefined))
           kana.push(romanizeWords(tokens, toRomaji, 'ruby'))
         }
         parentPort.postMessage(workerData.mode === 'romanize' ? { output, kana } : { output })
@@ -108,6 +122,7 @@ function analyze<M extends JobMode>(mode: M, lines: string[], options?: { signal
       workerData: {
         mode,
         lines: input,
+        sung,
         analyzerPath: nodeRequire.resolve('kuroshiro-analyzer-kuromoji'),
         wanakanaPath: nodeRequire.resolve('wanakana')
       }
@@ -196,7 +211,12 @@ function rememberRomanized(line: string, value: string) {
   if (romanizedLines.size > ROMANIZED_LINE_LIMIT) romanizedLines.delete(romanizedLines.keys().next().value!)
 }
 
-export function romanizeLines(lines: string[]): Promise<string[]> {
+export function romanizeLines(lines: string[], sung?: unknown): Promise<string[]> {
+  // Lines with readings that are sung otherwise are made for the song that asks: nothing of them is remembered for the line.
+  if (sung != null) {
+    if (!Array.isArray(lines) || !validSung(sung, lines.length)) return Promise.reject(new Error(t('日文分析输入格式无效')))
+    if (sung.some(line => line?.length)) return analyze('romanize', [...lines], { sung: sung.map(line => line?.length ? line.map(([at, kanji, reading]) => [at, kanji, reading] as const) : null) })
+  }
   if (lines.length && lines.every(line => romanizedLines.has(line))) {
     return Promise.resolve(lines.map(line => {
       const value = romanizedLines.get(line)!

@@ -1950,7 +1950,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   ipcMain.handle('lyrics:search', (_event, query) => searchLyrics(query))
   // The search page: songs by free text, from the catalogues the lookup already uses.
   ipcMain.handle('lyrics:find-songs', (_event, text: unknown) => searchSongs(text))
-  ipcMain.handle('lyrics:romanize', (_event, lines: string[]) => romanizeLines(lines))
+  ipcMain.handle('lyrics:romanize', (_event, lines: string[], sung?: unknown) => romanizeLines(lines, sung))
   ipcMain.handle('lyrics:readings', (_event, lines: string[]) => { kanaRowAskedAtMs = Date.now(); return readingLines(lines) })
   ipcMain.handle('lyrics:export', async (_event, filename: string, content: string) => {
     if (!mainWindow) return null

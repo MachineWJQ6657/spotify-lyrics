@@ -33,7 +33,8 @@ contextBridge.exposeInMainWorld('syllable', {
     fetch: (track: unknown, options?: { bypassCache?: boolean; preferredSource?: string; reuseProviderResults?: boolean }) => ipcRenderer.invoke('lyrics:fetch', track, options),
     search: (query: unknown) => ipcRenderer.invoke('lyrics:search', query),
     findSongs: (text: string) => ipcRenderer.invoke('lyrics:find-songs', text),
-    romanize: (lines: string[]) => ipcRenderer.invoke('lyrics:romanize', lines),
+    /** `sung`: for each line the readings its kanji are sung with where the dictionary reads otherwise (lib/sung-readings.ts), or nothing. */
+    romanize: (lines: string[], sung?: Array<Array<[number, string, string]> | null>) => ipcRenderer.invoke('lyrics:romanize', lines, sung),
     readings: (lines: string[]) => ipcRenderer.invoke('lyrics:readings', lines),
     export: (filename: string, content: string) => ipcRenderer.invoke('lyrics:export', filename, content)
   },

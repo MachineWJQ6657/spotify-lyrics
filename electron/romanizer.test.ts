@@ -370,3 +370,39 @@ it('does not cache a short or failed worker answer', async () => {
   state.workers[2].emit('message', { output: ['ichi'] })
   expect(await third).toEqual(['ichi'])
 })
+
+it('hands sung readings to the dictionary job and remembers nothing of its romaji for the line', async () => {
+  const { romanizeLines } = await import('./romanizer')
+  const sung = [[[3, '君', 'きみ']], null]
+  const first = romanizeLines(['あの夜君が', '笑ってた'], sung)
+  // The same lines without the readings are another request.
+  const plain = romanizeLines(['あの夜君が', '笑ってた'])
+  expect(plain).not.toBe(first)
+  expect(romanizeLines(['あの夜君が', '笑ってた'], [[[3, '君', 'きみ']], null])).toBe(first)
+  await Promise.resolve()
+  expect(state.workers[0].options.workerData).toMatchObject({ mode: 'romanize', lines: ['あの夜君が', '笑ってた'], sung: [[[3, '君', 'きみ']], null] })
+  state.workers[0].emit('message', { output: ['ano yoru kimi ga', 'waratteta'], kana: ['a', 'b'] })
+  expect(await first).toEqual(['ano yoru kimi ga', 'waratteta'])
+  await Promise.resolve()
+  expect(state.workers[1].options.workerData.sung).toBeUndefined()
+  state.workers[1].emit('message', { output: ['ano yoru kun ga', 'waratteta'], kana: ['a', 'b'] })
+  expect(await plain).toEqual(['ano yoru kun ga', 'waratteta'])
+  // The romaji remembered for the line is the dictionary's own.
+  expect(await romanizeLines(['あの夜君が'])).toEqual(['ano yoru kun ga'])
+  expect(state.workers).toHaveLength(2)
+})
+
+it('treats readings for no line as a plain request and refuses readings that are not readings', async () => {
+  const { romanizeLines } = await import('./romanizer')
+  const plain = romanizeLines(['晴れ'])
+  expect(romanizeLines(['晴れ'], [null])).toBe(plain)
+  expect(romanizeLines(['晴れ'], [[]])).toBe(plain)
+  expect(romanizeLines(['晴れ'], [])).toBe(plain)
+  for (const sung of [[[[0, '晴', 'hare']]], [[[-1, '晴', 'はれ']]], [[[0, '', 'はれ']]], [[[0, '晴']]], [null, null], 'はれ', [[[0.5, '晴', 'はれ']]], [[['0', '晴', 'はれ']]]]) {
+    await expect(romanizeLines(['晴れ'], sung)).rejects.toThrow('格式无效')
+  }
+  await Promise.resolve()
+  state.workers[0].emit('message', { output: ['hare'] })
+  expect(await plain).toEqual(['hare'])
+  expect(state.workers).toHaveLength(1)
+})

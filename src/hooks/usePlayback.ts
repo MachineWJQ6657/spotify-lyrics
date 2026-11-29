@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '../store/useAppStore'
-import { detectLyricsLanguage, makeRomanizedTrack, makeTrack } from '../lib/lyrics'
+import { alignSecondaryTrack, detectLyricsLanguage, makeRomanizedTrack, makeTrack } from '../lib/lyrics'
+import { sungOfLine, sungReadingsOfSong, type SungReadings } from '../lib/sung-readings'
 import type { LyricTrack, LyricsDocument, PlaybackSnapshot } from '../types'
 import { isUserOwnedTrack } from '../lib/user-tracks'
 
@@ -67,6 +68,25 @@ export function mayRerunDiscardedLookup(trackId: string, now = Date.now()) {
 // Songs already looked up again in this run: a lookup that ends without a
 // committed document (a definitive miss keeps the saved copy) is not repeated on every play.
 const translationRechecked = new Set<string>()
+/** Romaji made here, or completed here from a source's: its lines are the analysis, not what the source wrote. */
+const isGeneratedRomanization = (romanization: LyricTrack) => romanization.generatedRomanizationRevision !== undefined
+  || /Kuroshiro|Kuromoji|自动补全/i.test(romanization.source)
+/**
+ * A song saved before 0.4.92 whose romaji came from a lyric source and was
+ * written anew here: what the source's romaji said about how the kanji are
+ * sung (lib/sung-readings.ts) went with it. Such a song is looked up once
+ * more, the next time it plays; the lookup leaves `sungReadings` on the track
+ * (empty when the source reads the song as the analysis does), so this asks
+ * once. The user's own lyrics and romaji are not looked up for it.
+ */
+export function needsSungReadings(document: LyricsDocument): boolean {
+  if (document.untimedOriginal || document.instrumental) return false
+  const original = document.tracks.find(track => track.kind === 'original')
+  const romanization = document.tracks.find(track => track.kind === 'romanization')
+  if (original?.language !== 'ja' || !romanization || isUserOwnedTrack(original, document) || isUserOwnedTrack(romanization, document)) return false
+  return /罗马音/.test(romanization.source) && /自动补全/.test(romanization.source) && romanization.sungReadings === undefined
+}
+const sungRechecked = new Set<string>()
 // Separate from provider timing/content: repair old generated readings without
 // refetching correct originals/translations or overwriting provider romaji.
 // Revision 2: reading-based long vowels (taiyou), number+counter compounds
@@ -147,9 +167,7 @@ const needsRomanizationRepair = (value: string) => {
 
 export function romanizationNeedsRepair(original: LyricTrack, romanization?: LyricTrack) {
   if (!romanization?.lines.length || !original.lines.length) return true
-  const generated = romanization.generatedRomanizationRevision !== undefined
-    || /Kuroshiro|Kuromoji|自动补全/i.test(romanization.source)
-  if (generated && romanization.generatedRomanizationRevision !== ROMANIZATION_REVISION) return true
+  if (isGeneratedRomanization(romanization) && romanization.generatedRomanizationRevision !== ROMANIZATION_REVISION) return true
   const covered = matchedSupplementalLineCount(original, romanization, 1600)
   return covered / original.lines.length < .96 || romanization.lines.some(line => needsRomanizationRepair(line.text)
     || line.words?.some(word => needsRomanizationRepair(word.text)))
@@ -206,10 +224,38 @@ export function effectiveProviderDurationBucket(durationMs: number | undefined, 
   return providerDurationBucket(durationMs, playbackSource, transitionResolved) ?? (allowDurationless ? 0 : undefined)
 }
 
+/**
+ * What a lyric source's own romaji says about how kanji of the song are sung,
+ * read off before that romaji is replaced by the romaji made here. Undefined
+ * when the readings of the lines cannot be had now (the song then keeps the
+ * source's romaji and is completed the next time it is shown).
+ */
+async function sungReadingsFrom(original: LyricTrack, provided: LyricTrack, texts: string[]): Promise<SungReadings | undefined> {
+  const ask = window.syllable.lyrics.readings
+  if (!ask) return undefined
+  // The romaji just made came out of the same analysis: the marked lines are remembered, no second dictionary.
+  const marked = await ask(texts)
+  if (!Array.isArray(marked) || marked.length !== texts.length) throw new Error('readings')
+  return sungReadingsOfSong(texts, marked, alignSecondaryTrack(original.lines, provided.lines).map(row => row?.text))
+}
+
+/** The romaji of the lines, with the lines that have sung readings made once more with them. */
+async function romajiWithSung(texts: string[], generated: string[], sung: SungReadings | undefined) {
+  const changed = [...new Set(texts.filter(text => sungOfLine(sung, text)?.length))]
+  if (!changed.length) return generated
+  const again = await window.syllable.lyrics.romanize(changed, changed.map(text => sungOfLine(sung, text) ?? null))
+  const made = new Map(changed.map((text, index) => [text, again[index]]))
+  return texts.map((text, index) => made.get(text) || generated[index])
+}
+
 export async function completeRomanization(original: ReturnType<typeof makeTrack>, tracks: ReturnType<typeof makeTrack>[]) {
   const romanization = tracks.find(track => track.kind === 'romanization')
   if (romanization && !romanizationNeedsRepair(original, romanization)) return tracks
-  const generated = await window.syllable.lyrics.romanize(original.lines.map(line => line.text))
+  const texts = original.lines.map(line => line.text)
+  const made = await window.syllable.lyrics.romanize(texts)
+  // A source's own romaji is about to be replaced: what it says about the kanji is kept. Romaji made here before keeps what it had.
+  const sung = romanization && !isGeneratedRomanization(romanization) ? await sungReadingsFrom(original, romanization, texts) : romanization?.sungReadings
+  const generated = await romajiWithSung(texts, made, sung)
   if (!romanization) {
     const fallback = makeRomanizedTrack(original)
     return [...tracks, { ...fallback, source: 'Kuroshiro · Kuromoji', generatedRomanizationRevision: ROMANIZATION_REVISION,
@@ -221,7 +267,7 @@ export async function completeRomanization(original: ReturnType<typeof makeTrack
   }))
   return tracks.map(track => track.id === romanization.id ? { ...track,
     source: /自动补全/.test(track.source) ? track.source : `${track.source} · 自动补全`, // i18n-ignore: stored source label, localized where shown
-    generatedRomanizationRevision: ROMANIZATION_REVISION, lines: repaired } : track)
+    generatedRomanizationRevision: ROMANIZATION_REVISION, lines: repaired, ...(sung ? { sungReadings: sung } : {}) } : track)
 }
 
 export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = true) {
@@ -313,6 +359,8 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
     let transientRetryTimer: number | undefined
     let scheduledTransientRetry: { key: string; token: number } | undefined
     let inheritedTransientRetry: { key: string; token: number } | undefined
+    // The song whose one lookup for sung readings is on its way: given back when the answer never counts.
+    let sungAsked: string | undefined
     const settleTimer = setTimeout(() => {
       const latest = useAppStore.getState()
       const latestTrack = latest.playback?.track
@@ -361,7 +409,17 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
         translationRechecked.add(latestTrack.id)
         if (translationRechecked.size > 500) translationRechecked.delete(translationRechecked.values().next().value!)
       }
-      if (cached?.tracks.length && cached.providerRevision === LYRICS_PROVIDER_REVISION && cached.providerContext === providerContext && !recheckTranslation) {
+      // The same for a song whose source romaji was replaced before its readings were kept.
+      const recheckSung = Boolean(cached && needsSungReadings(cached) && !sungRechecked.has(latestTrack.id))
+      if (recheckSung) {
+        sungRechecked.add(latestTrack.id)
+        sungAsked = latestTrack.id
+        if (sungRechecked.size > 500) sungRechecked.delete(sungRechecked.values().next().value!)
+      }
+      // A lookup made for those readings alone: the saved copy is good, and an answer without timed lyrics does not replace it.
+      const sungLookupOnly = Boolean(recheckSung && !recheckTranslation && cached?.tracks.length
+        && cached.providerRevision === LYRICS_PROVIDER_REVISION && cached.providerContext === providerContext)
+      if (cached?.tracks.length && cached.providerRevision === LYRICS_PROVIDER_REVISION && cached.providerContext === providerContext && !recheckTranslation && !recheckSung) {
         // Render the known-good original immediately. Romanizer startup can
         // take seconds and must never blank an otherwise valid cached lyric.
         const cachedView = { ...cached }
@@ -427,6 +485,8 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
         const current = useAppStore.getState()
         if (!requestIsCurrent() || current.lyrics !== requestBaseline) {
           releaseInheritedRetry()
+          // The answer is dropped: the song has not had its lookup for sung readings.
+          if (recheckSung) sungRechecked.delete(latestTrack.id)
           // The song is the same but its document changed under the lookup (an
           // offset nudge, a dropped LRC, "立即重新校准"): this answer was built
           // against the old one. Dropping it left a chosen source unapplied, and
@@ -471,7 +531,9 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
       })
       window.syllable.lyrics.fetch(latestTrack, { bypassCache: bypassProviderCache && !reuseProviderResults, preferredSource, reuseProviderResults }).then(async result => {
         if (!requestIsCurrent()) return
+        sungAsked = undefined
         if (!result?.syncedLyrics) {
+          if (sungLookupOnly) { releaseInheritedRetry(); return }
           if (result?.source.startsWith('Spotify') && result.plainLyrics?.trim()) {
             const tracks = mergeUserEditedTracks([], requestBaseline)
             const keepsUserOriginal = tracks.some(track => track.kind === 'original')
@@ -553,6 +615,7 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
           transientGeneration = useAppStore.getState().lyrics
         } else setLyrics(enriched)
       }).catch(() => {
+        if (requestIsCurrent()) sungAsked = undefined
         // IPC/main-process failures are transient too. Marking this empty
         // document as the current revision would permanently suppress retry.
         commit({ trackId: latestTrack.id, track: latestTrack, tracks: [], updatedAt: Date.now(), providerRevision: undefined, providerContext }, true)
@@ -561,6 +624,8 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
     return () => {
       cancelled = true
       clearTimeout(settleTimer)
+      // Cancelled before an answer (the song was skipped, its length settled late): it is asked for again.
+      if (sungAsked) { sungRechecked.delete(sungAsked); sungAsked = undefined }
       if (transientRetryTimer != null) {
         clearTimeout(transientRetryTimer)
         transientRetryTimer = undefined

@@ -38,4 +38,17 @@ runDictionary('real Japanese dictionary worker', () => {
     expect(rubyOfMarked(marked[1])).toEqual([{ text: '駅', reading: 'えき' }, { text: 'まで' }, { text: '歩', reading: 'ある' }, { text: 'いて' }, { text: '行', reading: 'い' }, { text: 'く Love' }])
     expect(Date.now() - started).toBeLessThan(50)
   }, 60_000)
+
+  it('makes the romaji with readings that are sung otherwise, in the words the dictionary cut', async () => {
+    clearRomanizedLineCache()
+    // Sentences written for this test, not lyrics: 明日 said あす, 行く said ゆく, a place that names other kanji.
+    const lines = ['明日は駅まで行く', '今日は天気がいい']
+    const sung = await romanizeLines(lines, [[[0, '明日', 'あす'], [6, '行', 'ゆ']], [[0, '明日', 'あす']]])
+    expect(sung[0]).toMatch(/^asu wa eki made yuku$/i)
+    expect(sung[1]).toMatch(/^kyou wa tenki ga ii$/i)
+    // The marked lines and the romaji remembered for the lines are the dictionary's own.
+    const marked = await readingLines(lines)
+    expect(rubyOfMarked(marked[0])[0]).toEqual({ text: '明日', reading: 'あした' })
+    expect((await romanizeLines(lines))[0]).toMatch(/^ashita wa eki made iku$/i)
+  }, 60_000)
 })

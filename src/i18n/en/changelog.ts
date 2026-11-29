@@ -1,5 +1,9 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.92': [
+    'Kana and romaji readings now take the romaji that comes with the lyrics into account: where the analysis read kanji the Chinese-derived way and the source writes a native word, the source is followed. 今 read as "kon" becomes "ima", 色 read as "shoku" becomes "iro", and a line that sings 他人 as "hito" is marked that way. Kanji the analysis could not read (騒 of 騒めく) get their reading. The kana row, furigana and the romaji row change together.',
+    'Japanese songs already saved in the library are looked up once more the next time they play, to get these readings; each song once.'
+  ],
   '0.4.91': [
     'Lyrics timed word by word now get furigana too: the readings stand over the kanji and the words still light up as they are sung. When the kanji under one reading are sung separately (今日 on two beats), the reading stands over them together. The main window and the desktop lyrics both show it.',
     'Lines that already print a reading in brackets stay as they are.'

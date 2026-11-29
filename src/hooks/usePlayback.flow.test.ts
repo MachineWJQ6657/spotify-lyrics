@@ -205,3 +205,115 @@ it('says the providers are unavailable once the automatic retry has failed too',
   expect(vi.getTimerCount()).toBe(0)
   expect(useAppStore.getState().library[track.id]).toBeUndefined()
 })
+
+it('looks a saved song up once more for what its source romaji says about the kanji, and once only', async () => {
+  vi.useFakeTimers()
+  const OPEN = String.fromCharCode(0xe000), MID = String.fromCharCode(0xe001), CLOSE = String.fromCharCode(0xe002)
+  const track = { id: 'flow-sung', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
+  // Saved before 0.4.92: the source's romaji was written anew here and what it said went with it.
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 46, providerContext: 'community::10000', offsetMs: 1400, translationRecheck: 1, tracks: [
+    { id: `${track.id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
+    { id: `${track.id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
+    { id: `${track.id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
+  ] }
+  const fetch = vi.fn().mockResolvedValue({ syncedLyrics: '[00:01.00]あの夜君がいた', source: '网易云音乐', additionalTracks: [
+    { language: 'romaji', label: 'Romaji', kind: 'romanization', syncedLyrics: '[00:01.00]a no yo ru ki mi ga i ta', source: '网易云音乐 · 罗马音' },
+    { language: 'zh-Hans', label: '中文', kind: 'translation', syncedLyrics: '[00:01.00]那一夜你在', source: '网易云音乐 · 翻译' }] })
+  const romanize = vi.fn(async (lines: string[], sung?: unknown) => lines.map(() => sung ? 'ano yoru kimi ga ita' : 'ano yoru kun ga ita'))
+  const readings = vi.fn(async () => [`あの${OPEN}夜${MID}よる${CLOSE}${OPEN}君${MID}くん${CLOSE}がいた`])
+  vi.stubGlobal('window', { setTimeout, clearTimeout, syllable: { lyrics: { fetch, romanize, readings } } })
+  useAppStore.setState({ demoMode: false, connected: false, lyrics: null, library: { [track.id]: cached },
+    playback: { track, positionMs: 0, observedAtMs: 0, isPlaying: false } })
+  usePlaybackConnection(); cleanup = effects[2]()
+  await vi.advanceTimersByTimeAsync(320)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const saved = useAppStore.getState().library[track.id]
+  const romaji = saved.tracks.find(item => item.kind === 'romanization')!
+  expect(romaji).toMatchObject({ source: '网易云音乐 · 罗马音 · 自动补全', sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] }, lines: [{ startMs: 1000, text: 'ano yoru kimi ga ita' }] })
+  expect(useAppStore.getState().lyrics).toBe(saved)
+  expect(saved.offsetMs).toBe(1400)
+  expect(saved.tracks.some(item => item.kind === 'translation')).toBe(true)
+  // The song is shown again: it has its readings, nothing is asked.
+  cleanup?.()
+  const before = effects.length
+  usePlaybackConnection(); cleanup = effects[before + 2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(useAppStore.getState().library[track.id]).toBe(saved)
+})
+
+it('keeps the saved song when that lookup fails, and does not ask again while the app runs', async () => {
+  vi.useFakeTimers()
+  const track = { id: 'flow-sung-offline', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 46, providerContext: 'community::10000', translationRecheck: 1, tracks: [
+    { id: `${track.id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
+    { id: `${track.id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
+    { id: `${track.id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
+  ] }
+  const fetch = vi.fn().mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('window', { setTimeout, clearTimeout, syllable: { lyrics: { fetch } } })
+  useAppStore.setState({ demoMode: false, connected: false, lyrics: null, library: { [track.id]: cached },
+    playback: { track, positionMs: 0, observedAtMs: 0, isPlaying: false } })
+  usePlaybackConnection(); cleanup = effects[2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(useAppStore.getState().lyrics?.tracks).toEqual(cached.tracks)
+  expect(useAppStore.getState().library[track.id]).toBe(cached)
+  // The automatic retry of the failed lookup finds the saved copy good enough.
+  await vi.advanceTimersByTimeAsync(12_000)
+  cleanup?.()
+  const before = effects.length
+  usePlaybackConnection(); cleanup = effects[before + 2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(useAppStore.getState().library[track.id]).toBe(cached)
+  expect(useAppStore.getState().lyrics?.tracks).toEqual(cached.tracks)
+})
+
+const savedBeforeSungReadings = (id: string): LyricsDocument => ({ trackId: id, providerRevision: 46, providerContext: 'community::10000', translationRecheck: 1, tracks: [
+  { id: `${id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
+  { id: `${id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
+  { id: `${id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
+] })
+
+it('keeps the saved song when the lookup for sung readings brings words without times', async () => {
+  vi.useFakeTimers()
+  const track = { id: 'flow-sung-untimed', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
+  const cached = savedBeforeSungReadings(track.id)
+  const fetch = vi.fn().mockResolvedValue({ syncedLyrics: null, plainLyrics: 'あの夜君がいた', source: 'Spotify · Musixmatch',
+    textReference: { referenceSource: 'Spotify · Musixmatch', status: 'conflict', matchedLines: 0, referenceLines: 12 } })
+  vi.stubGlobal('window', { setTimeout, clearTimeout, syllable: { lyrics: { fetch } } })
+  useAppStore.setState({ demoMode: false, connected: false, lyrics: null, library: { [track.id]: cached },
+    playback: { track, positionMs: 0, observedAtMs: 0, isPlaying: false } })
+  usePlaybackConnection(); cleanup = effects[2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  expect(useAppStore.getState().library[track.id]).toBe(cached)
+  expect(useAppStore.getState().lyrics?.tracks).toEqual(cached.tracks)
+  expect(useAppStore.getState().lyrics?.untimedOriginal).toBeUndefined()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('asks again for sung readings when the lookup was cancelled before its answer', async () => {
+  vi.useFakeTimers()
+  const track = { id: 'flow-sung-cancelled', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
+  const cached = savedBeforeSungReadings(track.id)
+  let answer!: (value: unknown) => void
+  const fetch = vi.fn().mockImplementation(() => new Promise(resolve => { answer = resolve }))
+  vi.stubGlobal('window', { setTimeout, clearTimeout, syllable: { lyrics: { fetch } } })
+  useAppStore.setState({ demoMode: false, connected: false, lyrics: null, library: { [track.id]: cached },
+    playback: { track, positionMs: 0, observedAtMs: 0, isPlaying: false } })
+  usePlaybackConnection(); cleanup = effects[2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  // The effect is torn down before the answer (the song was skipped and came back, or its length settled late).
+  cleanup?.()
+  answer({ syncedLyrics: '[00:01.00]あの夜君がいた', source: '网易云音乐' })
+  await vi.advanceTimersByTimeAsync(0)
+  expect(useAppStore.getState().library[track.id]).toBe(cached)
+  const before = effects.length
+  usePlaybackConnection(); cleanup = effects[before + 2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})

@@ -207,3 +207,90 @@ describe('a line with its readings marked on the kanji (furigana)', () => {
     ]) expect(kanaOfMarked(marked(tokens))).toBe(kana(tokens))
   })
 })
+
+describe('readings the song\'s own romaji gives for kanji (sung readings)', () => {
+  const read = (surface_form: string, reading?: string, pronunciation = reading, pos = '名詞', pos_detail_1 = '一般'): JapaneseWord => ({ surface_form, reading, pronunciation, pos, pos_detail_1 })
+  const romaji = (tokens: JapaneseWord[], sung?: Array<[number, string, string]>) => romanizeJapaneseWords(tokens, toRomaji, false, sung)
+  const marked = (tokens: JapaneseWord[], sung?: Array<[number, string, string]>) => romanizeJapaneseWords(tokens, toRomaji, 'ruby', sung)
+  const kana = (tokens: JapaneseWord[], sung?: Array<[number, string, string]>) => romanizeJapaneseWords(tokens, toRomaji, true, sung)
+
+  it('stand in place of the dictionary\'s reading, in the words as the dictionary cut them', () => {
+    // 今空の下: the dictionary read 今 as こん.
+    const tokens = [read('今', 'コン'), read('空', 'ソラ'), read('の', 'ノ', 'ノ', '助詞'), read('下', 'シタ')]
+    expect(romaji(tokens)).toBe('kon sora no shita')
+    expect(romaji(tokens, [[0, '今', 'いま']])).toBe('ima sora no shita')
+    expect(kana(tokens, [[0, '今', 'いま']])).toBe('いまそらのした')
+    expect(rubyOfMarked(marked(tokens, [[0, '今', 'いま']]))[0]).toEqual({ text: '今', reading: 'いま' })
+  })
+
+  it('reach the kanji inside a word and leave its kana and the other kanji as they were', () => {
+    // 抱いて as いだいて; 言い合い with only its second kanji named.
+    const held = [read('腕', 'ウデ'), read('に', 'ニ', 'ニ', '助詞'), read('抱い', 'ダイ', 'ダイ', '動詞'), read('て', 'テ', 'テ', '助詞', '接続助詞')]
+    expect(romaji(held, [[2, '抱', 'いだ']])).toBe('ude ni idaite')
+    expect(kana(held, [[2, '抱', 'いだ']])).toBe('うでにいだいて')
+    expect(rubyOfMarked(marked([read('言い合い', 'イイアイ')], [[2, '合', 'お']]))).toEqual([{ text: '言', reading: 'い' }, { text: 'い' }, { text: '合', reading: 'お' }, { text: 'い' }])
+  })
+
+  it('keep the particle after the word said as a particle', () => {
+    const tokens = [read('君', 'クン', 'クン', '名詞', '接尾'), read('は', 'ハ', 'ワ', '助詞'), read('海', 'ウミ'), read('へ', 'ヘ', 'エ', '助詞')]
+    // 君 after nothing is already きみ by the reading rules; a sung reading says so whatever stands before it.
+    expect(romaji([read('夜', 'ヨル'), ...tokens], [[1, '君', 'きみ']])).toBe('yoru kimi wa umi e')
+  })
+
+  it('count the place from the line as it comes back, without the spaces before it', () => {
+    const tokens = [read('　'), read('今', 'コン'), read('も', 'モ', 'モ', '助詞')]
+    expect(textOfMarked(marked(tokens))).toBe('今も')
+    expect(romaji(tokens, [[0, '今', 'いま']])).toBe('ima mo')
+    expect(romaji(tokens, [[1, '今', 'いま']])).toBe('kon mo')
+  })
+
+  it('read kanji the dictionary does not know, written together with the ending they were cut from', () => {
+    const tokens = [read('森', 'モリ'), read('も', 'モ', 'モ', '助詞'), read('騒'), read('めく', 'メク', 'メク', '動詞')]
+    expect(romaji(tokens)).toBe('mori mo meku')
+    expect(romaji(tokens, [[2, '騒', 'ざわ']])).toBe('mori mo zawameku')
+    expect(kana(tokens, [[2, '騒', 'ざわ']])).toBe('もりもざわめく')
+    expect(rubyOfMarked(marked(tokens, [[2, '騒', 'ざわ']]))).toEqual([{ text: '森', reading: 'もり' }, { text: 'も' }, { text: '騒', reading: 'ざわ' }, { text: 'めく' }])
+    // A particle after such kanji is a word of its own.
+    expect(romaji([read('哀'), read('の', 'ノ', 'ノ', '助詞'), read('色', 'イロ')], [[0, '哀', 'あい']])).toBe('ai no iro')
+  })
+
+  it('give the iteration mark its own reading, or the sung reading of the kanji it repeats', () => {
+    const days = [read('日', 'ヒ'), read('々')]
+    expect(romaji(days, [[1, '々', 'び']])).toBe('hibi')
+    expect(kana(days, [[1, '々', 'び']])).toBe('ひび')
+    expect(kana([read('時', 'ジ'), read('々')], [[0, '時', 'とき']])).toBe('ときとき')
+  })
+
+  it('change nothing when the kanji are not at that place as one stretch', () => {
+    const tokens = [read('今', 'コン'), read('空', 'ソラ')]
+    for (const sung of [[[1, '今', 'いま']], [[0, '今空', 'いまそら']], [[0, '僕', 'ぼく']], []] as Array<Array<[number, string, string]>>) {
+      expect(romaji(tokens, sung)).toBe(romaji(tokens))
+      expect(marked(tokens, sung)).toBe(marked(tokens))
+    }
+  })
+
+  it('agree in every output', () => {
+    const tokens = [read('他人', 'タニン'), read('の', 'ノ', 'ノ', '助詞'), read('庭', 'ニワ')]
+    const sung: Array<[number, string, string]> = [[0, '他人', 'ひと']]
+    expect(romaji(tokens, sung)).toBe('hito no niwa')
+    expect(kanaOfMarked(marked(tokens, sung))).toBe(kana(tokens, sung))
+    expect(kana(tokens, sung)).toBe('ひとのにわ')
+  })
+})
+
+describe('sung readings for a run of kanji the dictionary does not know', () => {
+  const read = (surface_form: string, reading?: string, pronunciation = reading, pos = '名詞'): JapaneseWord => ({ surface_form, reading, pronunciation, pos })
+  // The dictionary gives unknown kanji one to a word.
+  const tokens = [read('饕'), read('餮'), read('の', 'ノ', 'ノ', '助詞'), read('夜', 'ヨル')]
+  it('are read as the run they name, in every output', () => {
+    const sung: Array<[number, string, string]> = [[0, '饕餮', 'とうてつ']]
+    expect(romanizeJapaneseWords(tokens, toRomaji, false, sung)).toBe('toutetsu no yoru')
+    expect(romanizeJapaneseWords(tokens, toRomaji, true, sung)).toBe('とうてつのよる')
+    expect(rubyOfMarked(romanizeJapaneseWords(tokens, toRomaji, 'ruby', sung))[0]).toEqual({ text: '饕餮', reading: 'とうてつ' })
+  })
+  it('stay unread without one, and a reading for one of them alone still finds it when it is the only one', () => {
+    expect(romanizeJapaneseWords(tokens, toRomaji)).toBe('no yoru')
+    expect(romanizeJapaneseWords(tokens, toRomaji, 'ruby')).toBe(romanizeJapaneseWords(tokens, toRomaji, 'ruby', []))
+    expect(romanizeJapaneseWords([read('騒'), read('めく', 'メク', 'メク', '動詞')], toRomaji, false, [[0, '騒', 'ざわ']])).toBe('zawameku')
+  })
+})

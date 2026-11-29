@@ -192,6 +192,11 @@ const checks = {
   // 0.4.91, furigana on lines timed word by word: the readings are laid over the pieces of the words, and both windows draw a line with readings before its plain words
   furiganaOnWords: renderer.includes('function rubyOverWords(') && renderer.includes('rubyOverWords(read, line.words)') && renderer.includes('part.words.map(')
     && /line\.ruby \? [^?]*parts: line\.ruby, positionMs \}\) : line\.words\?\.length/.test(renderer) && /line\?\.ruby \? [^?]*parts: line\.ruby, positionMs: position \}\) : line\?\.words\?\.length/.test(renderer),
+  // 0.4.92, sung readings: what a lyric source's romaji says about the kanji is read off before that romaji is written anew, kept on the track, shown over the analysis's readings and handed to the dictionary job for the romaji
+  sungReadings: renderer.includes('function sungReadingsOfSong(') && renderer.includes('function sungCandidatesOfLine(') && renderer.includes('withSungReadings(marked, sungOfLine(sung, texts[index]))')
+    && renderer.includes('needsSungReadings(cached)') && renderer.includes('sungReadings: sung') && renderer.includes('romanize(changed, changed.map(')
+    && main.includes('romanizeLines(lines, sung)') && main.includes('workerData.sung && workerData.sung[index]') && main.includes('function validSung(') && main.includes('const sungAt = ')
+    && /ipcRenderer\.invoke\(["']lyrics:romanize["'], lines, sung\)/.test(preload),
   staticListeningIndicator: /\.listen-pulse\s*\{/.test(rendererCss) && !/\.listen-pulse\s*\{[^}]*animation/.test(rendererCss),
   nextTrackPrefetch: main.includes('/v1/me/player/queue') && main.includes('lyrics prefetch: next=') && main.includes('prefetched before the song change') && main.includes('rememberRomanized'),
   providerRequestBudget: main.includes('function lrclibTimelineHealthy(') && main.includes('function fetchKugouByKeyword(') && main.includes('function fetchKugouByFileHash('),

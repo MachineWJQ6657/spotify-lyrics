@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { completeRomanization, preserveLyricsCalibration, ROMANIZATION_REVISION } from './usePlayback'
+import { completeRomanization, needsSungReadings, preserveLyricsCalibration, ROMANIZATION_REVISION } from './usePlayback'
 import type { LyricTrack } from '../types'
 import { effectiveProviderDurationBucket, lyricsProviderContext, matchedSupplementalLineCount, mergeUserEditedTracks, preservedUserEditedTrackIds, providerDurationBucket, providerRequestMatches, romanizationNeedsRepair, shouldBypassProviderCache } from './usePlayback'
 
@@ -150,5 +150,80 @@ describe('lyrics request stabilization', () => {
     expect(shouldBypassProviderCache(undefined, 0)).toBe(false)
     expect(shouldBypassProviderCache(3, 3)).toBe(false)
     expect(shouldBypassProviderCache(3, 4)).toBe(true)
+  })
+})
+
+describe('what a lyric source\'s romaji says about the kanji, kept when the romaji is written anew', () => {
+  afterEach(() => vi.unstubAllGlobals())
+  const OPEN = String.fromCharCode(0xe000), MID = String.fromCharCode(0xe001), CLOSE = String.fromCharCode(0xe002)
+  const mark = (kanji: string, reading: string) => `${OPEN}${kanji}${MID}${reading}${CLOSE}`
+  const song: LyricTrack = { id: 'ja', language: 'ja', label: '日本語', kind: 'original', source: '网易云音乐',
+    lines: [{ startMs: 0, text: 'あの夜君がいた' }, { startMs: 4000, text: '笑ってた' }, { startMs: 8000, text: 'あの夜君がいた' }] }
+  // The source's romaji, kana by kana: it is written anew, and it reads 君 as "kimi".
+  const provided: LyricTrack = { id: 'roma', language: 'romaji', label: 'Romaji', kind: 'romanization', source: '网易云音乐 · 罗马音',
+    lines: [{ startMs: 0, text: 'a no yo ru ki mi ga i ta' }, { startMs: 4000, text: 'wa ra tte ta' }, { startMs: 8000, text: 'a no yo ru ki mi ga i ta' }] }
+  const analysed = [`あの${mark('夜', 'よる')}${mark('君', 'くん')}がいた`, `${mark('笑', 'わら')}ってた`, `あの${mark('夜', 'よる')}${mark('君', 'くん')}がいた`]
+
+  it('keeps the readings on the track and makes the romaji of those lines with them', async () => {
+    const romanize = vi.fn(async (lines: string[], sung?: unknown) => sung ? lines.map(() => 'ano yoru kimi ga') : lines.map(line => line === '笑ってた' ? 'waratteta' : 'ano yoru kun ga'))
+    const readings = vi.fn(async () => analysed)
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize, readings } } })
+    expect(romanizationNeedsRepair(song, provided)).toBe(true)
+    const tracks = await completeRomanization(song, [song, provided])
+    expect(tracks[1]).toMatchObject({ source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: ROMANIZATION_REVISION,
+      sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] },
+      lines: [{ startMs: 0, text: 'ano yoru kimi ga' }, { startMs: 4000, text: 'waratteta' }, { startMs: 8000, text: 'ano yoru kimi ga' }] })
+    // The line that is sung twice is asked for once, with its readings.
+    expect(romanize).toHaveBeenCalledTimes(2)
+    expect(romanize).toHaveBeenLastCalledWith(['あの夜君がいた'], [[[3, '君', 'きみ']]])
+    expect(needsSungReadings({ trackId: 'song', tracks, updatedAt: 1 })).toBe(false)
+    expect(await completeRomanization(song, tracks)).toBe(tracks)
+  })
+
+  it('keeps an empty record when the source reads the song as the analysis does', async () => {
+    const same: LyricTrack = { ...provided, lines: provided.lines.map(line => ({ ...line, text: line.text.replace('ki mi', 'ku n') })) }
+    const romanize = vi.fn(async (lines: string[]) => lines.map(() => 'romaji'))
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize, readings: async () => analysed } } })
+    const tracks = await completeRomanization(song, [song, same])
+    expect(tracks[1].sungReadings).toEqual({})
+    expect(romanize).toHaveBeenCalledOnce()
+    expect(needsSungReadings({ trackId: 'song', tracks, updatedAt: 1 })).toBe(false)
+  })
+
+  it('makes romaji written here before again with the readings it had', async () => {
+    const stale: LyricTrack = { ...provided, source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: ROMANIZATION_REVISION - 1,
+      sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] }, lines: song.lines.map(line => ({ startMs: line.startMs, text: 'old' })) }
+    const romanize = vi.fn(async (lines: string[], sung?: unknown) => lines.map(() => sung ? 'ano yoru kimi ga' : 'made'))
+    const readings = vi.fn()
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize, readings } } })
+    const tracks = await completeRomanization(song, [song, stale])
+    // Its lines are not a source's romaji any more: nothing is read off them.
+    expect(readings).not.toHaveBeenCalled()
+    expect(tracks[1]).toMatchObject({ sungReadings: { あの夜君がいた: [[3, '君', 'きみ']] }, generatedRomanizationRevision: ROMANIZATION_REVISION,
+      lines: [{ text: 'ano yoru kimi ga' }, { text: 'made' }, { text: 'ano yoru kimi ga' }] })
+  })
+
+  it('leaves the source\'s romaji for the next time when the readings cannot be had', async () => {
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize: async (lines: string[]) => lines.map(() => 'made'), readings: async () => { throw new Error('busy') } } } })
+    await expect(completeRomanization(song, [song, provided])).rejects.toThrow('busy')
+    vi.stubGlobal('window', { syllable: { lyrics: { romanize: async (lines: string[], sung?: unknown) => { if (sung) throw new Error('busy'); return lines.map(() => 'made') }, readings: async () => analysed } } })
+    await expect(completeRomanization(song, [song, provided])).rejects.toThrow('busy')
+  })
+
+  it('looks a saved song up once more when its source romaji was replaced before its readings were kept', () => {
+    const replaced: LyricTrack = { ...provided, source: '网易云音乐 · 罗马音 · 对齐主歌词时轴 · 自动补全', generatedRomanizationRevision: ROMANIZATION_REVISION }
+    const saved = (tracks: LyricTrack[], extra: object = {}) => ({ trackId: 'song', tracks, updatedAt: 1, ...extra })
+    expect(needsSungReadings(saved([song, replaced]))).toBe(true)
+    expect(needsSungReadings(saved([song, { ...replaced, sungReadings: {} }]))).toBe(false)
+    // Romaji made here from the start, a source's romaji that was kept, and songs that are not Japanese have nothing to ask for.
+    expect(needsSungReadings(saved([song, { ...replaced, source: 'Kuroshiro · Kuromoji' }]))).toBe(false)
+    expect(needsSungReadings(saved([song, { ...replaced, source: 'Kuroshiro · Kuromoji · 自动补全' }]))).toBe(false)
+    expect(needsSungReadings(saved([song, provided]))).toBe(false)
+    expect(needsSungReadings(saved([song]))).toBe(false)
+    expect(needsSungReadings(saved([{ ...song, language: 'en' }, replaced]))).toBe(false)
+    // The user's own lyrics or romaji are theirs.
+    expect(needsSungReadings(saved([song, replaced], { userEditedTrackIds: ['roma'] }))).toBe(false)
+    expect(needsSungReadings(saved([song, replaced], { userEditedTrackIds: ['ja'] }))).toBe(false)
+    expect(needsSungReadings(saved([], { untimedOriginal: { text: 'x', language: 'ja', source: 'Spotify' } }))).toBe(false)
   })
 })

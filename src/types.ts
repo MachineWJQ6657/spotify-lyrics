@@ -13,6 +13,12 @@ export interface LyricTrack {
   id: string; language: LanguageCode; label: string; kind: 'original' | 'translation' | 'romanization' | 'kana'; lines: LyricLine[]; source: string
   /** Generated readings only. Provider or explicitly edited romaji retain ownership. */
   generatedRomanizationRevision?: number
+  /**
+   * On romaji that a lyric source gave and that was written anew here: how that source's romaji reads kanji of the
+   * song where the analysis reads them otherwise, under the text of the line (lib/sung-readings.ts). Each reading is
+   * where the kanji start in the analysed line, the kanji, their reading. Empty when the source reads the song the same.
+   */
+  sungReadings?: Record<string, Array<[number, string, string]>>
 }
 /** A lyric provider the user can pick as the timed original. */
 export type LyricsSourceId = 'spotify' | 'lrclib' | 'netease' | 'kugou'

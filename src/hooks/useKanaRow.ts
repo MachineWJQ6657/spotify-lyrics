@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { LyricsDocument } from '../types'
 import { kanaRequest, kanaSource, kanaTrack, keptKanaReadings, withFurigana, withKanaTrack, type ShownKana } from '../lib/kana-row'
+import { sungOfLine, withSungReadings } from '../lib/sung-readings'
 
 /** Readings this window already has, by the lyric text they belong to: a song shown again has its row at once. */
 const made = new Map<string, readonly string[]>()
@@ -23,7 +24,9 @@ export function forgetKana() { made.clear() }
  * song is Japanese; otherwise the document itself. The kana is a row under
  * each line, or with `above` furigana over the kanji of the line itself. The row arrives a moment
  * after the lyrics the first time (the analysis runs in the main process) and
- * the lyrics are shown without it until then.
+ * the lyrics are shown without it until then. Where the romaji a lyric source
+ * gave with the song read kanji otherwise (lib/sung-readings.ts), that reading
+ * is the one shown.
  *
  * While a line of the same song is being edited, the lines that did not change
  * keep their row and the analysis waits for a pause in the typing: each
@@ -64,7 +67,10 @@ export function useKanaRow(document: LyricsDocument | null, enabled: readonly st
   const ready = key ? made.get(key) : undefined
   useEffect(() => { if (ready && trackId) shown.current = { trackId, texts, readings: ready } }, [ready, trackId, texts])
   const kept = useMemo(() => ready || !key ? undefined : keptKanaReadings(shown.current, trackId, texts), [ready, key, trackId, texts])
-  const readings = ready ?? kept
+  // How the song's own romaji read some of the kanji (kept with the romaji track): those readings stand over the analysis's.
+  const sung = useMemo(() => document?.tracks.find(track => track.kind === 'romanization')?.sungReadings, [document])
+  const analysed = ready ?? kept
+  const readings = useMemo(() => analysed && sung ? analysed.map((marked, index) => withSungReadings(marked, sungOfLine(sung, texts[index]))) : analysed, [analysed, sung, texts])
   return useMemo(() => {
     if (!document || !original || !readings) return document
     if (above) return withFurigana(document, original, readings)

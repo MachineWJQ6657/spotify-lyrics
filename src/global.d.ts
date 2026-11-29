@@ -37,7 +37,7 @@ interface SyllableApi {
     search(query: { track: string; artist: string; album?: string; durationMs?: number }): Promise<LyricsCandidate[]>
     /** Songs matching free text (the search page). */
     findSongs(text: string): Promise<{ hits: import('./lib/song-reader').SongHit[]; failed: Array<'lrclib' | 'netease'> }>
-    romanize(lines: string[]): Promise<string[]>
+    romanize(lines: string[], sung?: Array<Array<[number, string, string]> | null>): Promise<string[]>
     /** Each line with its readings marked on their kanji (lib/reading-marks.ts): the kana row and furigana are made from it. */
     readings?(lines: string[]): Promise<string[]>
     export(filename: string, content: string): Promise<string | null>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type WheelEvent as ReactWheelEvent } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react'
 import { finishPointerDrag } from './lib/pointer-drag'
 import { currentLanguage, t } from './lib/i18n'
 import { usePlaybackConnection } from './hooks/usePlayback'
@@ -12,7 +12,8 @@ import { FIT_START, fitSearchStep, hidesWhilePaused, overlayContent, PAUSED_HIDE
 import { languagePresentation, scriptPresentation } from './lib/script'
 import { useKanaRow } from './hooks/useKanaRow'
 import { RubyText } from './components/RubyText'
-import { overlayColorVariables } from './lib/overlay-colors'
+import { overlayColorVariables, overlayHex } from './lib/overlay-colors'
+import { lineSweep, type LineSweep } from './lib/overlay-paint'
 import { msUntilNextLyricChange, wallDelayMs } from './lib/lyric-clock'
 import { activeAcousticAnchor } from './lib/clock'
 
@@ -45,6 +46,22 @@ export function Overlay() {
   const content = overlayContent(playback, activeLyrics, line)
   const upcoming = settings.overlayNextLine && content.kind !== 'idle' && !activeLyrics?.untimedOriginal ? upcomingLine(base?.lines, index) : undefined
   const titlePresentation = content.kind === 'title' ? scriptPresentation(content.title, `${playback?.track?.artist ?? ''} ${playback?.track?.album ?? ''}`, base?.language) : null
+  // The colour of the song's cover (lib/overlay-paint.ts, electron/cover-accent.ts): the reading rows take it, and the
+  // line being sung runs into it from its own colour. A row the listener gave a colour keeps that colour.
+  const accent = settings.overlayCoverTint !== false ? overlayHex(playback?.coverAccent) : undefined
+  const tint = accent && !overlayHex(settings.overlayColors?.original) ? accent : undefined
+  // The sweep through the line. A line timed word by word lights its words itself.
+  const wordTimed = Boolean(line?.words?.length || line?.ruby?.some(part => part.words))
+  const sweeps = settings.overlayLineProgress === true && content.kind === 'lyric' && !wordTimed && !activeLyrics?.untimedOriginal
+  // Started again whenever the player reports (a seek, a pause, every poll), from where the song is then;
+  // in between it runs by itself, so nothing here is drawn more often than the sweep's own steps.
+  const sweepKey = `${playback?.track?.id ?? ''}|${line?.startMs ?? -1}|${playback?.observedAtMs ?? 0}|${playback?.isPlaying ? 1 : 0}|${offsetMs}`
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- the position is read when the key changes, not followed
+  const sweep = useMemo(() => sweeps && base ? lineSweep(base.lines, index, position) : undefined, [sweeps, sweepKey])
+  const painted = (children: ReactNode, sweeping?: LineSweep) => tint || sweeping
+    ? <div className="overlay-paint" aria-hidden="true"><em key={sweeping ? sweepKey : 'still'} className={`overlay-paint-run${sweeping ? ' sweeping' : ''}${sweeping && !playback?.isPlaying ? ' held' : ''}`}
+      style={sweeping ? { animationDuration: `${sweeping.durationMs}ms`, animationDelay: `${-sweeping.elapsedMs}ms`, animationTimingFunction: `steps(${sweeping.steps}, end)` } : undefined}>{children}</em></div>
+    : null
   const hitRegionText = JSON.stringify([Boolean(activeLyrics?.untimedOriginal), content.kind, content.kind === 'title' ? [content.title, content.subtitle] : line?.text, ...secondaries.map(item => [item.track.id, item.line?.text]), upcoming?.text])
   // Optional: a locked overlay leaves the desktop after playback has been
   // paused for a while and returns the moment it plays again.
@@ -243,7 +260,10 @@ export function Overlay() {
     '--overlay-radius': `${settings.cornerRadius}px`, '--overlay-line-height': settings.lineHeight / 100,
     '--overlay-font-weight': settings.fontWeight, '--overlay-fit': fit,
     // One variable per row the listener gave a colour; the style sheet falls back to each row's own colour.
-    ...overlayColorVariables(settings.overlayColors)
+    ...overlayColorVariables(settings.overlayColors),
+    // The swept part of the line is the same hue a step deeper, so it stands out from the part still to come.
+    ...(accent ? { '--overlay-accent': accent, '--overlay-accent-deep': `oklch(from ${accent} calc(l - .09) calc(c + .08) h)` } : {}),
+    '--overlay-paint-tint': tint ?? 'transparent'
   } as React.CSSProperties
 
   return <div className={`overlay-shell ${settings.alignment} effect-${settings.textEffect} ${settings.backgroundEnabled ? 'has-background' : 'no-background'} ${settings.positionLocked ? 'position-locked' : ''} ${hiddenWhilePaused ? 'idle-hidden' : ''}`} style={overlayStyle} onPointerEnter={() => window.syllable.overlay.setControlsHover(true)} onPointerLeave={() => window.syllable.overlay.setControlsHover(false)}>
@@ -253,9 +273,9 @@ export function Overlay() {
         title={settings.positionLocked ? undefined : t('拖动移动 · 拖边缘缩放 · Ctrl+滚轮调字号 · 双击打开客户端')}>
         <div ref={contentRef} className="overlay-line-content" key={`${layoutRevision}-${playback?.track?.id ?? 'none'}-${line?.startMs ?? -1}-${content.kind}`}>
           {content.kind === 'title' ? <>
-            <div lang={titlePresentation!.lang} className={`overlay-primary title-card ${titlePresentation!.className}`}>{content.title}</div>
+            <div lang={titlePresentation!.lang} className={`overlay-primary title-card ${titlePresentation!.className}`}>{content.title}{painted(content.title)}</div>
             {content.subtitle && <div lang={scriptPresentation(content.subtitle).lang} className={`overlay-secondary artist ${scriptPresentation(content.subtitle).className}`}>{content.subtitle}</div>}
-          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.ruby ? <RubyText parts={line.ruby} positionMs={position} /> : line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.text?.trim() || '♪'}</div>}
+          </> : <div lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-primary karaoke-line ${baseClass}`}>{line?.ruby ? <RubyText parts={line.ruby} positionMs={position} /> : line?.words?.length ? line.words.map((word, wordIndex) => <span className={position >= word.startMs ? 'sung' : ''} key={`${word.startMs}-${wordIndex}`}>{word.text}</span>) : line?.text?.trim() || '♪'}{!wordTimed && painted(line?.ruby ? <RubyText parts={line.ruby} /> : line?.text?.trim() || '♪', sweep)}</div>}
           {content.kind !== 'title' && secondaries.map(({ track, line: sibling }) => {
             const shown = languagePresentation(track.language)
             return <div lang={shown.lang} className={`overlay-secondary ${track.kind} ${shown.className}`} key={track.id}>{sibling?.text}</div>

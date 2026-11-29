@@ -438,10 +438,39 @@ html:has(.overlay-controls-shell), body:has(.overlay-controls-shell),
 .overlay-shell .overlay-primary.karaoke-line { color: var(--overlay-color-original, #fff); }
 .overlay-shell .overlay-primary.title-card { color: var(--overlay-color-original, #fff); }
 .overlay-shell .overlay-secondary.artist { color: color-mix(in srgb, var(--overlay-color-original, #fff) 82%, transparent); }
-.overlay-shell .karaoke-line span.sung { color: var(--overlay-color-sung, var(--spotify)); }
-.overlay-shell .overlay-secondary.kana { color: var(--overlay-color-kana, #b8f5cc); }
+.overlay-shell .karaoke-line span.sung { color: var(--overlay-color-sung, var(--overlay-accent, var(--spotify))); }
+.overlay-shell .overlay-secondary.kana { color: var(--overlay-color-kana, var(--overlay-accent, #b8f5cc)); }
 /* Furigana (0.4.90): the kana over the kanji of the line, in the kana row's colour. */
-.overlay-shell .overlay-primary rt { font-size: .4em; font-weight: 600; letter-spacing: 0; line-height: 1.15; color: var(--overlay-color-kana, #b8f5cc); user-select: none; -webkit-user-select: none; }
-.overlay-shell .overlay-secondary.romanization { color: var(--overlay-color-romaji, #b8f5cc); }
+.overlay-shell .overlay-primary rt { font-size: .4em; font-weight: 600; letter-spacing: 0; line-height: 1.15; color: var(--overlay-color-kana, var(--overlay-accent, #b8f5cc)); user-select: none; -webkit-user-select: none; }
+.overlay-shell .overlay-secondary.romanization { color: var(--overlay-color-romaji, var(--overlay-accent, #b8f5cc)); }
 .overlay-shell .overlay-secondary.translation { color: var(--overlay-color-translation, #fff); }
 .overlay-shell .overlay-secondary.next-line { color: var(--overlay-color-next, #fff); }
+
+/* 0.4.97 overlay: the colour of the song's cover (--overlay-accent, set by Overlay.tsx when the cover has one and
+   the option is on). The reading rows take it above, where the listener chose no colour of their own.
+   The line being sung is drawn a second time over itself (.overlay-paint), with only this second copy coloured:
+   the first keeps its fill, edge and shadow exactly as they were, so every text effect and the contrast it was
+   tuned for stay. The copy runs from clear into the cover's colour down each row of text, and, with the sweep
+   option on, the part already sung is filled from the left.
+   The run is an inline box on purpose: a background of an inline box that wraps is laid out as if its rows stood
+   end to end, so the sweep goes through the first row and then the second, and each row has its own gradient.
+   The sweep moves in steps (lib/overlay-paint.ts says why). */
+.overlay-primary { position: relative; }
+.overlay-shell { --overlay-paint-sung: var(--overlay-color-sung, var(--overlay-accent-deep, var(--spotify))); }
+.overlay-paint {
+  position: absolute; inset: 0; pointer-events: none; user-select: none; -webkit-user-select: none;
+  color: transparent; -webkit-text-stroke: 0 transparent; text-shadow: none !important;
+}
+.overlay-paint rt { visibility: hidden; }
+.overlay-paint-run {
+  font-style: normal; color: transparent;
+  -webkit-background-clip: text; background-clip: text; background-repeat: no-repeat;
+  background-image: linear-gradient(var(--overlay-paint-sung), var(--overlay-paint-sung)), linear-gradient(180deg, transparent 38%, var(--overlay-paint-tint, transparent) 118%);
+  background-size: 0% 100%, 100% 100%;
+}
+.overlay-paint-run.sweeping { animation-name: overlay-sweep; animation-fill-mode: forwards; }
+.overlay-paint-run.sweeping.held { animation-play-state: paused; }
+@keyframes overlay-sweep { to { background-size: 100% 100%, 100% 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  .overlay-paint-run.sweeping { animation: none; }
+}

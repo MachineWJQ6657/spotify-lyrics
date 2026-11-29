@@ -38,8 +38,12 @@ describe('a colour for each row of the desktop lyrics', () => {
   it('has a rule in the overlay style sheet for every row, falling back to the default it lists', () => {
     const css = readFileSync(path.resolve(__dirname, '../styles.css'), 'utf8')
     const fallback: Record<string, string> = { original: '#fff', sung: 'var(--spotify)', kana: '#b8f5cc', romaji: '#b8f5cc', translation: '#fff', next: '#fff' }
+    // The rows that follow the colour of the song's cover fall back to it first, then to their default.
+    const viaCover = new Set(['sung', 'kana', 'romaji'])
     for (const item of OVERLAY_ROWS) {
-      expect(css).toContain(`var(--overlay-color-${item.row}, ${fallback[item.row]})`)
+      expect(css).toContain(viaCover.has(item.row)
+        ? `var(--overlay-color-${item.row}, var(--overlay-accent, ${fallback[item.row]}))`
+        : `var(--overlay-color-${item.row}, ${fallback[item.row]})`)
       // The short form in the style sheet is the same colour as the default in the list.
       const short = fallback[item.row] === 'var(--spotify)' ? /--spotify:\s*(#[0-9a-f]{6})/.exec(css)![1] : fallback[item.row]
       const long = short.length === 4 ? `#${[...short.slice(1)].map(digit => digit + digit).join('')}` : short

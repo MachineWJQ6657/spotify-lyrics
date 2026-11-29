@@ -111,6 +111,8 @@ export interface PlaybackSnapshot {
   /** Local playback: this song began when the previous one ran out. */
   enteredAtEnd?: boolean
   acousticAnchor?: AcousticAnchor
+  /** Local playback: a light tint in the hue of the song's cover (electron/cover-accent.ts); none for a cover without colour. */
+  coverAccent?: string
   track: TrackInfo | null; positionMs: number; observedAtMs: number; isPlaying: boolean; deviceName?: string; sampleId?: number; playbackSource?: 'web' | 'local' | 'demo'; clockDriftMs?: number; transition?: SpotifyTransitionProfile; transitionResolved?: boolean; error?: string
 }
 
@@ -172,6 +174,10 @@ export interface AppSettings {
   positionLocked: boolean
   /** Show the next line under the one being sung, when the overlay has room for it. */
   overlayNextLine?: boolean
+  /** Desktop lyrics take the colour of the song's cover: a gradient on the line, the tint on the reading rows. On unless switched off. */
+  overlayCoverTint?: boolean
+  /** Desktop lyrics: the part of the line already sung changes colour, step by step. Off unless switched on. */
+  overlayLineProgress?: boolean
   /** How lyric rows are aligned in the main window (the overlay has its own `alignment`). */
   mainAlignment?: 'left' | 'center'
   /** Fade the locked overlay out after playback has been paused for a while; it returns when playback resumes. */

@@ -100,4 +100,18 @@ describe('settings panel', () => {
     expect(rangeFill(5, 0, 0)).toBe('0%')
     expect(rangeFill(999, 0, 100)).toBe('100%')
   })
+
+  it('says which rows follow the cover, and shows its colour while a song with one plays', () => {
+    const rows = (html: string) => [...html.matchAll(/<input type="color"[^>]*?value="(#[0-9a-f]{6})"[^>]*\/><span>([^<]+)<\/span><code>([^<]+)<\/code>/g)].map(match => `${match[2]} ${match[1]} ${match[3]}`)
+    // A cover with a colour: the sung words and the reading rows are in it; the rest are their own.
+    expect(rows(renderToStaticMarkup(<OverlayColorRows colors={undefined} cover="#b1cffc" onChange={() => {}} />))).toEqual([
+      '原文 #ffffff #FFFFFF', '已唱的字 #b1cffc 跟随封面', '假名 #b1cffc 跟随封面', '罗马音 #b1cffc 跟随封面', '翻译 #ffffff #FFFFFF', '下一句 #ffffff #FFFFFF'])
+    // The option is on but this cover has no colour: the rows say so and show what they fall back to.
+    expect(rows(renderToStaticMarkup(<OverlayColorRows colors={undefined} cover onChange={() => {}} />)).slice(1, 4)).toEqual([
+      '已唱的字 #1ed760 跟随封面', '假名 #b8f5cc 跟随封面', '罗马音 #b8f5cc 跟随封面'])
+    // A row with a colour of the listener's own keeps it and its code.
+    expect(rows(renderToStaticMarkup(<OverlayColorRows colors={{ romaji: '#ffd166' }} cover="#b1cffc" onChange={() => {}} />))[3]).toBe('罗马音 #ffd166 #FFD166')
+    // The option off: nothing follows the cover.
+    expect(renderToStaticMarkup(<OverlayColorRows colors={undefined} onChange={() => {}} />)).not.toContain('跟随封面')
+  })
 })

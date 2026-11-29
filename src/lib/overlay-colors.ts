@@ -20,6 +20,9 @@ export const OVERLAY_ROWS: Array<{ row: OverlayRow; label: string; color: string
   { row: 'next', label: tk('下一句'), color: '#ffffff' }
 ]
 
+/** The rows that take the colour of the song's cover while the listener has chosen none for them. */
+export const COVER_ROWS: ReadonlySet<OverlayRow> = new Set<OverlayRow>(['sung', 'kana', 'romaji'])
+
 const HEX = /^#[0-9a-f]{6}$/i
 
 /** A colour as the picker gives it (#rrggbb), lower case; anything else is no colour. */

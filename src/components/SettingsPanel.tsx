@@ -9,7 +9,7 @@ import { languageAvailability } from '../lib/language-availability'
 import { PASTE_LANGUAGES, PasteTranslation, searchTranslation } from './PasteTranslation'
 import { pastedTrackId } from '../lib/pasted-translation'
 import type { AppSettings, LyricsDocument } from '../types'
-import { hasOverlayColors, OVERLAY_ROWS, overlayRowColor, withOverlayColor } from '../lib/overlay-colors'
+import { COVER_ROWS, hasOverlayColors, OVERLAY_ROWS, overlayHex, overlayRowColor, withOverlayColor } from '../lib/overlay-colors'
 import { trailingThrottle } from '../lib/trailing-throttle'
 import { t, tk } from '../lib/i18n'
 
@@ -46,7 +46,9 @@ function Range({ value, min, max, step = 1, onChange, label, disabled = false }:
  * follows at once (`draft`); the choice is handed on at most every 80 ms, the
  * last one always, since each one writes the settings and redraws the windows.
  */
-export function OverlayColorRows({ colors, onChange }: { colors: AppSettings['overlayColors']; onChange(next: AppSettings['overlayColors']): void }) {
+export function OverlayColorRows({ colors, onChange, cover }: { colors: AppSettings['overlayColors']; onChange(next: AppSettings['overlayColors']): void
+  /** The rows without a colour of their own follow the song's cover: its colour when the playing song has one, `true` when it has none. */
+  cover?: string | true }) {
   const [draft, setDraft] = useState<{ colors: AppSettings['overlayColors'] } | null>(null)
   const handOn = useRef(onChange)
   handOn.current = onChange
@@ -57,12 +59,14 @@ export function OverlayColorRows({ colors, onChange }: { colors: AppSettings['ov
   return <>
     <div className="setting-label top-gap"><span>{t('各行颜色')}</span><button className="label-action" disabled={!hasOverlayColors(shown)} onClick={() => { choose(undefined); throttle.flush() }}><RotateCcw size={12} />{t('恢复默认')}</button></div>
     <div className="color-rows">{OVERLAY_ROWS.map(item => {
-      const color = overlayRowColor(shown, item.row)
+      // A row that follows the cover says so, and shows the cover's colour while a song with one plays.
+      const follows = Boolean(cover) && COVER_ROWS.has(item.row) && !overlayHex(shown?.[item.row])
+      const color = follows && typeof cover === 'string' ? overlayHex(cover) ?? overlayRowColor(shown, item.row) : overlayRowColor(shown, item.row)
       const name = t(item.label)
       return <label className="color-row" key={item.row}>
         <input type="color" value={color} aria-label={t('{row}的颜色', { row: name })} onChange={event => choose(withOverlayColor(shown, item.row, event.target.value))} />
         <span>{name}</span>
-        <code>{color.toUpperCase()}</code>
+        <code>{follows ? t('跟随封面') : color.toUpperCase()}</code>
       </label>
     })}</div>
   </>
@@ -118,6 +122,7 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
   const demoMode = useAppStore(state => state.demoMode)
   const playbackTrackId = useAppStore(state => state.playback?.track?.id)
   const settings = useAppStore(state => state.settings)
+  const coverAccent = useAppStore(state => state.playback?.coverAccent)
   const lyrics = useAppStore(state => state.lyrics)
   const setConnected = useAppStore(state => state.setConnected)
   const setDemoMode = useAppStore(state => state.setDemoMode)
@@ -252,7 +257,9 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
         <section>
           <label className="setting-label">{t('文字效果')}</label>
           <div className="segmented three"><button className={settings.textEffect === 'none' ? 'active' : ''} onClick={() => patchSettings({ textEffect: 'none' })}>{t('纯文字')}</button><button className={settings.textEffect === 'shadow' ? 'active' : ''} onClick={() => patchSettings({ textEffect: 'shadow' })}>{t('柔和阴影')}</button><button className={settings.textEffect === 'outline' ? 'active' : ''} onClick={() => patchSettings({ textEffect: 'outline' })}>{t('清晰描边')}</button></div>
-          <OverlayColorRows colors={settings.overlayColors} onChange={overlayColors => patchSettings({ overlayColors })} />
+          <label className="switch-row"><div><strong>{t('按封面取色')}</strong><span>{t('原文向专辑封面的颜色渐变，罗马音和假名用封面的颜色；下面自己选过颜色的行不变')}</span></div><Switch label={t('按封面取色')} value={settings.overlayCoverTint !== false} onChange={overlayCoverTint => patchSettings({ overlayCoverTint })} /></label>
+          <label className="switch-row"><div><strong>{t('逐行推进')}</strong><span>{t('这一句唱过的部分从左到右变色，按整句的时长匀速推进')}</span></div><Switch label={t('逐行推进')} value={settings.overlayLineProgress === true} onChange={overlayLineProgress => patchSettings({ overlayLineProgress })} /></label>
+          <OverlayColorRows colors={settings.overlayColors} cover={settings.overlayCoverTint !== false ? coverAccent ?? true : undefined} onChange={overlayColors => patchSettings({ overlayColors })} />
           <label className="setting-label top-gap">{t('文字对齐')}</label>
           <div className="segmented"><button className={settings.alignment === 'left' ? 'active' : ''} onClick={() => patchSettings({ alignment: 'left' })}>{t('左对齐')}</button><button className={settings.alignment === 'center' ? 'active' : ''} onClick={() => patchSettings({ alignment: 'center' })}>{t('居中')}</button></div>
           <label className="setting-label top-gap">{t('文字不透明度')} <small>{settings.textOpacity}%</small></label>

@@ -71,7 +71,14 @@ const clickPanel = text => main.evaluate(`(() => { const button = [...document.q
 const rgb = hex => `rgb(${[1, 3, 5].map(at => parseInt(hex.slice(at, at + 2), 16)).join(', ')})`
 const WHITE = 'rgb(255, 255, 255)', READING = 'rgb(184, 245, 204)', GREEN = 'rgb(30, 215, 96)'
 const ROWS = ['original', 'sung', 'kana', 'romaji', 'translation', 'next']
-const DEFAULTS = { original: WHITE, sung: GREEN, kana: READING, romaji: READING, translation: WHITE, next: WHITE }
+// With "colour from the cover" on and a cover that has a colour, the reading rows and the sung words are in it (0.4.97).
+const accent = (await overlay.evaluate(`getComputedStyle(document.querySelector('.overlay-shell')).getPropertyValue('--overlay-accent').trim()`)) || ''
+if (accent) console.log(`     the playing song's cover colour: ${accent}`)
+const DEFAULTS = accent
+  ? { original: WHITE, sung: rgb(accent), kana: rgb(accent), romaji: rgb(accent), translation: WHITE, next: WHITE }
+  : { original: WHITE, sung: GREEN, kana: READING, romaji: READING, translation: WHITE, next: WHITE }
+const followsCover = await main.evaluate(`JSON.parse(localStorage.getItem('syllable-preferences')).state.settings.overlayCoverTint !== false`)
+const coverSwatch = fallback => followsCover ? [accent || fallback, '跟随封面'] : [fallback, fallback.toUpperCase()]
 // A row on screen has the expected colour; one that is not on screen is noted, never counted as right.
 const unchecked = new Set()
 const rowsAre = (seen, expected) => ROWS.every(row => { if (seen[row] === null) { unchecked.add(row); return true } return seen[row] === expected[row] })
@@ -85,7 +92,7 @@ try {
   // Colours the test profile already had are put aside (and put back at the end).
   if (coloursBefore) { await main.evaluate(`document.querySelector('.label-action')?.click()`); await wait(500) }
   const before = await swatches()
-  check('six rows, each with its default colour', JSON.stringify(before) === JSON.stringify([['#ffffff', '#FFFFFF'], ['#1ed760', '#1ED760'], ['#b8f5cc', '#B8F5CC'], ['#b8f5cc', '#B8F5CC'], ['#ffffff', '#FFFFFF'], ['#ffffff', '#FFFFFF']]), before)
+  check('six rows, each with its default colour', JSON.stringify(before) === JSON.stringify([['#ffffff', '#FFFFFF'], coverSwatch('#1ed760'), coverSwatch('#b8f5cc'), coverSwatch('#b8f5cc'), ['#ffffff', '#FFFFFF'], ['#ffffff', '#FFFFFF']]), before)
   check('nothing to restore yet', await main.evaluate(`document.querySelector('.label-action')?.disabled === true`))
   const start = await painted()
   check('the original is on screen', start.original !== null, start)

@@ -284,7 +284,8 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     if (playback && state.playback && playback.observedAtMs < state.playback.observedAtMs && playback.track?.id === state.playback.track?.id) return state
     const sessionCalibration = continuesCalibration(state.playback, playback) ? state.sessionCalibration : null
     if (playback?.track && state.playback?.track?.id === playback.track.id) {
-      return { sessionCalibration, playback: { ...playback, track: {
+      // The cover's colour comes with the player's own reports; an answer from elsewhere for the same song keeps it.
+      return { sessionCalibration, playback: { ...playback, coverAccent: playback.coverAccent ?? state.playback.coverAccent, track: {
         ...playback.track,
         coverUrl: playback.track.coverUrl || state.playback.track.coverUrl,
         // A resolved local transition deliberately replaces Spotify's brief

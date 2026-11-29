@@ -336,7 +336,7 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .color-row:hover { background: var(--sy-surface-1); }
 .color-row span { display: inline-block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .color-row span::first-letter { text-transform: uppercase; }
-.color-row code { margin-left: auto; flex: none; color: var(--sy-text-3); font: 500 11px/1 'Cascadia Mono', Consolas, monospace; letter-spacing: .02em; }
+.color-row code { margin-left: auto; flex: none; color: var(--sy-text-3); font: 500 11px/1 'Cascadia Mono', Consolas, 'Noto Sans SC', monospace; letter-spacing: .02em; }
 .color-row input[type=color] { width: 26px; height: 20px; flex: none; padding: 0; border: 0; border-radius: 6px; background: transparent; cursor: pointer; appearance: none; }
 .color-row input[type=color]::-webkit-color-swatch-wrapper { padding: 0; }
 .color-row input[type=color]::-webkit-color-swatch { border: 1px solid rgba(255, 255, 255, .28); border-radius: 6px; }

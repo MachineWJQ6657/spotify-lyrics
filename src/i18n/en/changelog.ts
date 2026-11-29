@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.97': [
+    'The desktop lyrics take their colour from the album cover (when playing from Spotify on this computer): the lyric line shades from its own colour into the colour of the cover, and romaji, kana and furigana are in it, so each song has its own colour. A cover without a colour to speak of (black and white, grey) leaves the usual colours.',
+    'New, off by default: "Sweep through the line". The part of the line already sung changes colour from the left, evenly over the time the line has, in ten steps a second.',
+    'Both are switched under "Overlay" in the "Display and sync" panel. A row given a colour of its own keeps it; rows that follow the cover say "From the cover" in the list of row colours.'
+  ],
   '0.4.96': [
     'The blurred album art is behind the main window again (0.4.94 had made the ground a plain colour). The layout and the other changes stay.'
   ],

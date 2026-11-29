@@ -105,6 +105,8 @@ const checks = {
   // 0.4.94 main window: a rail of icons (each page's name kept in its button), the display panel only when asked for, the desktop lyrics switched in the player bar. (Its flat ground was taken back in 0.4.96: the album art is behind the window again.)
   // 0.4.95: the library as rows, with small covers kept by the main process for songs played here.
   libraryRowsAndCovers: main.includes('library:covers') && /class CoverStore\b/.test(main) && renderer.includes('function useSavedCovers(') && /\.library-grid article\s*\{[^}]*height:\s*54px/.test(rendererCss) && !renderer.includes('LOCAL LIBRARY'),
+  // 0.4.97 desktop lyrics: the colour of the cover (worked out by the main process once a song), drawn by a second copy of the line over the first, and the stepped sweep through the line.
+  overlayCoverPaint: main.includes('function coverAccentOf(') && main.includes('function accentFromPixels(') && renderer.includes('function lineSweep(') && renderer.includes('overlay-paint-run') && /\.overlay-paint-run\.sweeping\s*\{[^}]*animation-name:\s*overlay-sweep/.test(rendererCss) && /--overlay-color-romaji,\s*var\(--overlay-accent,/.test(rendererCss),
   railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),
@@ -187,7 +189,7 @@ const checks = {
   // 0.4.89, fixes from the regression review of 0.4.85-0.4.88. A paste is read in several ways (whole, repeats written once, stopping early), page lines and a second text are left out, and a whole page is refused
   pastedPartialReadings: renderer.includes('otherReading') && renderer.includes('edgeGap') && renderer.includes('function looksLikeRomaji(') && renderer.includes('too-much') && renderer.includes('function pageHeading('),
   // the words already sung have a colour row of their own, the old text colour preset is gone, and a dragged colour is handed on a few times a second
-  overlaySungColor: rendererCss.includes('var(--overlay-color-sung, var(--spotify))') && renderer.includes('function overlayColorsWithSungRow(') && renderer.includes('function trailingThrottle(') && renderer.includes('function migratePersistedState(') && !renderer.includes('--overlay-text-color'),
+  overlaySungColor: rendererCss.includes('var(--overlay-color-sung, var(--overlay-accent, var(--spotify)))') && renderer.includes('function overlayColorsWithSungRow(') && renderer.includes('function trailingThrottle(') && renderer.includes('function migratePersistedState(') && !renderer.includes('--overlay-text-color'),
   // kana row: an edit waits for a pause and keeps the unchanged lines; the reading rules (nan before the particle te only, figures with 人 and 月)
   kanaRowEdits: renderer.includes('function keptKanaReadings(') && renderer.includes('EDIT_PAUSE_MS') && main.includes('1人') && main.includes('ガツ') && main.includes('hasOwnProperty.call(table, word)'),
   // 0.4.90, furigana: the analysis marks each reading on its kanji, the shown document carries them on the lines of the original, and both windows draw them over the kanji in the kana colour

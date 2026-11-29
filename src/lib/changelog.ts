@@ -8,6 +8,11 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.4.97', date: '2026-11-29', items: [
+    '悬浮歌词按专辑封面取色（用本机 Spotify 播放时）：原文从自己的颜色向封面的颜色渐变，罗马音、假名和振假名用封面的颜色，每首歌的颜色不一样。封面没有明显颜色（黑白、灰色）的歌保持原来的颜色。',
+    '新增「逐行推进」，默认关闭：这一句唱过的部分从左到右变色，按整句的时长匀速推进，每秒走十步。',
+    '两项都在「显示与同步」面板的「悬浮窗」里开关。自己选过颜色的行保持自己的颜色；跟随封面的行在各行颜色里标着「跟随封面」。'
+  ] },
   { version: '0.4.96', date: '2026-11-29', items: [
     '主窗口的背景恢复成专辑封面的模糊底色（0.4.94 改成了纯色）。布局和其余改动不变。'
   ] },

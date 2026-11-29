@@ -14,6 +14,7 @@ import { inspectWindowRegion } from './windows-window-region'
 import { TransportGate, type TransportBackend } from './transport-gate'
 import { createErrorLog, recentErrorEntries } from './error-log'
 import { CoverStore } from './cover-store'
+import { accentFromPixels } from './cover-accent'
 import { trayTooltipText } from './tray-tooltip'
 import { createMainWindowStateWriter, fitWindowToWorkArea, readMainWindowState } from './main-window-state'
 import { PlaybackRequestGate } from './playback-request-gate'
@@ -1637,6 +1638,19 @@ function keepCoverSoon(trackId: string, coverUrl: string) {
   }, 6000)
 }
 
+// The colour of the playing song's cover, for the desktop lyrics (cover-accent.ts). Worked out once a song.
+let coverAccent: { trackId: string; color: string | undefined } | null = null
+function coverAccentOf(trackId: string, coverUrl: string) {
+  if (coverAccent?.trackId === trackId) return coverAccent.color
+  let color: string | undefined
+  try {
+    const image = nativeImage.createFromDataURL(coverUrl)
+    if (!image.isEmpty()) color = accentFromPixels(image.resize({ width: 32, height: 32, quality: 'good' }).toBitmap())
+  } catch { color = undefined }
+  coverAccent = { trackId, color }
+  return color
+}
+
 function withoutEmbeddedCover(value: typeof lastPlayback) {
   if (!value?.track?.coverUrl.startsWith('data:image')) return value
   return { ...value, track: { ...value.track, coverUrl: '' } }
@@ -1673,9 +1687,14 @@ function broadcast(value: unknown) {
       }
     } else transportGate.observeTrack(null)
     if (track?.coverUrl.startsWith('data:image')) {
-      overlayPayload = withoutEmbeddedCover(playback)
+      const accent = coverAccentOf(track.id, track.coverUrl)
+      overlayPayload = accent ? { ...withoutEmbeddedCover(playback), coverAccent: accent } : withoutEmbeddedCover(playback)
       if (lastBroadcastCoverTrackId === track.id) mainPayload = overlayPayload
-      else { lastBroadcastCoverTrackId = track.id; keepCoverSoon(track.id, track.coverUrl) }
+      else {
+        lastBroadcastCoverTrackId = track.id
+        keepCoverSoon(track.id, track.coverUrl)
+        if (accent) mainPayload = { ...playback, coverAccent: accent }
+      }
     }
   } else if (value === null) {
     playbackDiagnostics.record(null)

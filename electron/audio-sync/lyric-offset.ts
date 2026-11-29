@@ -361,9 +361,31 @@ export const LISTEN_MIN_UNIQUE_LINES = 2
  * this recording (another edit, wrong song, tempo change): never guess then.
  */
 export class LyricOffsetEstimator {
-  private deltas: Array<LineDelta & { window: number }> = []
+  private deltas: Array<LineDelta & { window: number; carried?: boolean }> = []
   private windows = 0
   private windowsWithLines = 0
+  /**
+   * Lines located in an earlier, unfinished session of the same song, file and
+   * way of playing (0.4.100). A song takes about half a minute of singing to
+   * give six lines; one that is skipped or paused before that used to start
+   * from nothing every time. They count as one earlier window. This play's own
+   * hearing of a line replaces the carried one, and when three of this play's
+   * lines sit elsewhere the carried ones are dropped: they were another clock.
+   */
+  seed(lines: readonly LineDelta[]) {
+    if (this.deltas.length || !lines.length) return
+    this.deltas = lines.map(line => ({ ...line, carried: true, window: 0 }))
+    this.windowsWithLines = 1
+  }
+  dropCarried() {
+    if (!this.deltas.some(item => item.carried)) return
+    this.deltas = this.deltas.filter(item => !item.carried)
+    this.windowsWithLines = Math.max(0, this.windowsWithLines - 1)
+  }
+  /** What a session leaves for the next one: its lines, without the mark of having been carried. */
+  get evidence(): LineDelta[] {
+    return this.deltas.map(({ window: _window, carried: _carried, ...line }) => line)
+  }
   /** `expectedDeltaMs`: the delta saved for this file by an earlier play, when this session only checks it. */
   add(window: LineDelta[], expectedDeltaMs?: number) {
     this.windows += 1
@@ -372,10 +394,17 @@ export class LyricOffsetEstimator {
     let added = false
     for (const delta of window) {
       const existing = this.deltas.findIndex(item => item.index === delta.index)
-      if (existing >= 0) { if (delta.score > this.deltas[existing].score) this.deltas[existing] = { ...delta, window: this.windows }; continue }
+      if (existing >= 0) {
+        // Heard in this play: that is the line's place now, whatever an earlier session had.
+        if (this.deltas[existing].carried) { this.deltas[existing] = { ...delta, window: this.windows }; added = true }
+        else if (delta.score > this.deltas[existing].score) this.deltas[existing] = { ...delta, window: this.windows }
+        continue
+      }
       this.deltas.push({ ...delta, window: this.windows }); added = true
     }
     if (added) this.windowsWithLines += 1
+    const own = this.deltas.filter(item => !item.carried), kept = this.deltas.filter(item => item.carried)
+    if (kept.length && own.length >= 3 && Math.abs(median(own.map(item => item.deltaMs))! - median(kept.map(item => item.deltaMs))!) > LISTEN_CHECK_REACH_MS) this.dropCarried()
     return this.decision(expectedDeltaMs)
   }
   decision(expectedDeltaMs?: number): OffsetDecision {

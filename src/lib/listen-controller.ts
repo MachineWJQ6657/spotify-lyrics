@@ -280,7 +280,7 @@ async function begin(target: ListenTarget) {
       if (++blocks > MAX_BLOCKS) { failed(); processing = false; await stop(); giveUpUnmeasuredTrial(target.trackId, target.timingKey); return }
       try {
         const result = await window.syllable.audioSync.listen({ trackId: target.trackId, capturedAtMs, captureDurationMs: block.pcm.length / 16,
-          sampleRate: 16000, pcm: block.pcm, language: target.language, lines: target.lines, expectedDeltaMs })
+          sampleRate: 16000, pcm: block.pcm, language: target.language, lines: target.lines, expectedDeltaMs, carryKey: carryKeyOf(currentPlay()) })
         if (stopped) return
         // Adjusted early, settled later: what the first lines agree on is shown for this play while listening goes on.
         if (result.state === 'collecting' && result.provisionalOffsetMs !== undefined) showProvisional(target, result.provisionalOffsetMs)
@@ -311,6 +311,11 @@ async function begin(target: ListenTarget) {
     await stop()
     giveUpUnmeasuredTrial(target.trackId, target.timingKey)
   }
+}
+
+/** Under which key lines of an unfinished session may count in the next play: the play's conditions, and none once the crossfade setting changed in it. */
+function carryKeyOf(play: ReturnType<typeof currentPlay>) {
+  return play && !play.fadeChangedAt ? conditionsKey(play) : undefined
 }
 
 /** A provisional offset is put up only when it would move the lyrics by this much. */

@@ -4,7 +4,7 @@ import { lyricTimingKey } from '../../src/lib/lyric-timing-key'
 import { captureQuality } from './capture-quality'
 import type { CtcOutput } from './ctc-tokens'
 import { mapJapanesePhones } from './japanese-phonemes'
-import { LyricOffsetEstimator, measureWindow, PRONOUNCED_MIN_LINE_SCORE, requiredPhones, type OffsetDecision, type PhoneLine } from './lyric-offset'
+import { LyricOffsetEstimator, measureWindow, PRONOUNCED_MIN_LINE_SCORE, requiredPhones, type LineDelta, type OffsetDecision, type PhoneLine } from './lyric-offset'
 import { MIN_PRONUNCIATION_COVERAGE, pronunciationCoverage, pronunciationPhones, type PronunciationToken } from './lyric-pronunciation'
 import type { JapaneseWord } from '../romanizer'
 
@@ -29,12 +29,18 @@ export const CAPTURE_LATENCY_MS = 45
 /** Keep this much of the previous block so lines crossing a boundary are still whole. */
 const OVERLAP_SAMPLES = 3 * 16000
 const MAX_SAMPLES = 15 * 16000
+/** What an unfinished session leaves behind: this many lines, for this many songs, good for this long (while the app runs). */
+const CARRY_MAX_LINES = 12
+const CARRY_MAX_SONGS = 200
+const CARRY_MAX_AGE_MS = 7 * 24 * 3600_000
 
 export interface ListenResult extends OffsetDecision {
   reason: 'measured' | 'busy' | 'inactive' | 'invalid-input' | 'unsupported-language' | 'silence' | 'audio-gaps' | 'no-lines' | 'cancelled' | 'lyrics-changed' | 'seeked'
   trackId: string
   timingKey: string
   windowLines: number
+  /** Lines counted from an earlier, unfinished session of this song. */
+  carriedLines: number
   elapsedMs: number
 }
 
@@ -82,12 +88,27 @@ export class LyricOffsetSession {
   private discontinuityAt = 0
   private pending = false
   private revision = 0
+  /** Lines of sessions that ended without a result, by song, lyric timing and way of playing; for the next session of the same. */
+  private carried = new Map<string, { lines: LineDelta[]; at: number }>()
+  private carryId = ''
+  private seeded = false
+  private settled = false
   private abort: AbortController | null = null
 
   constructor(private engine: Engine, private analyze: Analyzer, private now = () => Date.now(), private pronounce: Pronouncer | null = null) {}
 
   start(trackId: string) { this.clear(); this.owner = trackId }
   clear() {
+    // An unfinished session leaves what it located for the next play of this song in the same way.
+    if (this.carryId && !this.settled) {
+      const lines = this.estimator.evidence
+      if (lines.length) {
+        this.carried.delete(this.carryId)
+        this.carried.set(this.carryId, { lines: lines.slice(-CARRY_MAX_LINES), at: this.now() })
+        if (this.carried.size > CARRY_MAX_SONGS) this.carried.delete(this.carried.keys().next().value!)
+      }
+    }
+    this.carryId = ''; this.seeded = false; this.settled = false
     this.revision += 1
     this.owner = ''; this.key = ''; this.phones = null; this.tokens = null; this.tail = null
     this.estimator = new LyricOffsetEstimator()
@@ -118,7 +139,8 @@ export class LyricOffsetSession {
   async process(value: VocalCapture): Promise<ListenResult> {
     const started = this.now()
     const result = (reason: ListenResult['reason'], decision: OffsetDecision = this.estimator.decision(), windowLines = 0): ListenResult =>
-      ({ ...decision, reason, trackId: value?.trackId ?? '', timingKey: this.key, windowLines, elapsedMs: this.now() - started })
+      ({ ...decision, reason, trackId: value?.trackId ?? '', timingKey: this.key, windowLines,
+        carriedLines: this.estimator.observations.filter(item => (item as { carried?: boolean }).carried).length, elapsedMs: this.now() - started })
     if (this.pending) return result('busy')
     if (!this.owner || value?.trackId !== this.owner || this.playback?.track?.id !== this.owner || !this.playback?.isPlaying) return result('inactive')
     const language = listenLanguage(value.language)
@@ -133,6 +155,16 @@ export class LyricOffsetSession {
     if (!key) return result('invalid-input')
     if (this.key && this.key !== key) { const owner = this.owner; this.clear(); this.owner = owner; return result('lyrics-changed') }
     this.key = key
+    // The way of playing as the window names it; none when the crossfade setting changed in this play (nothing is carried in or out of such a play).
+    const carryKey = typeof value.carryKey === 'string' && /^[a-z0-9]{1,8}$/.test(value.carryKey) ? value.carryKey : ''
+    this.carryId = carryKey ? `${this.owner}\n${key}\n${carryKey}` : ''
+    if (!carryKey) this.estimator.dropCarried()
+    else if (!this.seeded) {
+      this.seeded = true
+      const kept = this.carried.get(this.carryId)
+      if (kept && this.now() - kept.at <= CARRY_MAX_AGE_MS) this.estimator.seed(kept.lines)
+      this.carried.delete(this.carryId)
+    }
     const quality = captureQuality(value.pcm)
     const captureStartWall = value.capturedAtMs - value.captureDurationMs - CAPTURE_LATENCY_MS
     // Contiguous with the previous block: prepend its tail for boundary lines.
@@ -181,6 +213,7 @@ export class LyricOffsetSession {
       { expectedOffsetMs: this.estimator.prior, minScore: language === 'ja' ? undefined : PRONOUNCED_MIN_LINE_SCORE })
       const expected = typeof value.expectedDeltaMs === 'number' && Number.isFinite(value.expectedDeltaMs) && Math.abs(value.expectedDeltaMs) <= 60_000 ? value.expectedDeltaMs : undefined
       const decision = this.estimator.add(deltas, expected)
+      if (decision.state !== 'collecting') this.settled = true
       return result('measured', decision, deltas.length)
     } catch (error) {
       if (!current()) return result('cancelled')

@@ -1901,7 +1901,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   ipcMain.handle('audio-sync:listen', async (event, value: VocalCapture) => {
     if (event.sender !== mainWindow?.webContents || activeAudioMode !== 'listen') throw new Error(t('听音校准未启用'))
     const result = await lyricOffsetSession.process(value)
-    qaLog(`listen offset: reason=${result.reason}; language=${value?.language}; state=${result.state}; windowLines=${result.windowLines}; lines=${result.lines}; windows=${result.windows}; measured=${result.measuredDeltaMs ?? 'none'}; spread=${result.spreadMs ?? 'none'}; offset=${result.offsetMs ?? 'none'}; elapsedMs=${result.elapsedMs}; track=${lastPlayback?.track?.artist ?? ''} - ${lastPlayback?.track?.name ?? ''}`)
+    qaLog(`listen offset: reason=${result.reason}; language=${value?.language}; state=${result.state}; windowLines=${result.windowLines}; lines=${result.lines}; carried=${result.carriedLines}; windows=${result.windows}; measured=${result.measuredDeltaMs ?? 'none'}; spread=${result.spreadMs ?? 'none'}; offset=${result.offsetMs ?? 'none'}; elapsedMs=${result.elapsedMs}; track=${lastPlayback?.track?.artist ?? ''} - ${lastPlayback?.track?.name ?? ''}`)
     return result
   })
   ipcMain.handle('audio-sync:observation', (event, observation: AcousticObservation) => {

@@ -1,5 +1,9 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.4.100': [
+    'A listening result can be gathered over several plays: when a song is skipped or paused before enough was heard, the lines already heard are kept and count the next time the song is played in the same way, instead of starting over.',
+    'Kept lines are used only for the same song, the same lyrics and the same way of playing; when three lines of the play going on do not agree with them they are dropped. A play in which the crossfade setting changed neither keeps lines nor uses them. They are not kept when the app is closed.'
+  ],
   '0.4.99': [
     'Listening calibration adjusts early and settles later: once three lines agree, the lyrics of this play follow them at once while listening goes on; the result is saved when enough was heard.',
     'Sound is handled in sliding windows: three in the first sixteen seconds, then one every eight, so every line is heard whole at least once. The recognizer runs only a little more often than before.',

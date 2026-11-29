@@ -8,6 +8,10 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.4.100', date: '2026-11-29', items: [
+    '听音校准的结果可以分几次播放攒出来：一首歌没听够就被切走或暂停时，已经听到的几句会留着，下次用同样的方式播放这首歌时接着算，不用从头再听。',
+    '留下的句子只在同一首歌、同一份歌词、同样的播放方式下使用；这次播放自己听到的三句和它们对不上时，留下的就作废。播放中途改过淡入淡出的那一次，不留也不用。关掉程序后不保留。'
+  ] },
   { version: '0.4.99', date: '2026-11-29', items: [
     '听音校准改成先调后校：先听到三句一致的结果，就马上按它调整这次播放的歌词，同时继续听，听够了再把结果定下来保存。',
     '声音改用滑动的窗口处理：开头十六秒处理三次，之后每八秒一次，每一句至少完整地听到一次。识别的总次数只比原来略多。',

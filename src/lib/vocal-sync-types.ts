@@ -10,6 +10,8 @@ export interface VocalCapture {
   lines: LyricLine[]
   /** Listening calibration only: the delta an earlier play measured for these lines, when this session checks it (a few lines there settle it). */
   expectedDeltaMs?: number
+  /** Listening calibration only: the way this play goes (lib/play-conditions.ts), under which lines of an unfinished session may count in the next; absent when the crossfade setting changed in this play. */
+  carryKey?: string
 }
 export interface VocalResult {
   decision: 'locked' | 'confirming' | 'rejected'

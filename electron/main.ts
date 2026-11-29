@@ -2242,6 +2242,12 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   })
   ipcMain.handle('window:maximize', () => mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow?.maximize())
   ipcMain.handle('window:close', () => mainWindow?.close())
+  // The immersive lyric page: the main window over the whole screen it is on, and back.
+  ipcMain.handle('window:fullscreen', (event, on: unknown) => {
+    if (event.sender !== mainWindow?.webContents || !mainWindow || mainWindow.isDestroyed()) return false
+    if (mainWindow.isFullScreen() !== (on === true)) mainWindow.setFullScreen(on === true)
+    return mainWindow.isFullScreen()
+  })
   ipcMain.handle('window:show', (event, section?: unknown) => {
     const fromOverlay = event.sender === overlayWindow?.webContents || event.sender === overlayControlsWindow?.webContents
     if (fromOverlay && Date.now() - lastOverlayDragEndedAt < 650) {

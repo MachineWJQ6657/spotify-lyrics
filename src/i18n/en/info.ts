@@ -46,7 +46,7 @@ export const INFO: Record<string, string> = {
   '打开客户端；关闭窗口后也可单击右下角绿色音符托盘图标。右键托盘可退出程序；图标可能在 Windows 的隐藏图标箭头中。': 'Opens the main window; after closing it you can also click the green note in the tray at the bottom right. Right-click the tray icon to quit; the icon may be under the hidden-icons arrow in Windows.',
   '空格 · ← →': 'Space · ← →',
   '在主窗口里播放 / 暂停，快退或快进 5 秒；点任意一句歌词可以从那一句开始播放': 'In the main window: play / pause, skip back or forward 5 seconds; click any lyric line to play from that line',
-  '专注模式：主窗口只留歌名、歌词和播放条，Esc 或再按一次 F11 退出': 'Focus mode: the main window keeps only the title, lyrics and playback bar; Esc or F11 again exits',
+  '沉浸模式：全屏显示大字歌词，背景是专辑封面；动一下鼠标出现歌名和播放条，Esc 或再按一次 F11 退出': 'Immersive mode: large lyrics over the whole screen with the album cover behind them; move the pointer for the song title and the player bar, Esc or F11 again to leave',
   '在当前歌词里查找：原文、罗马音和翻译都能搜，Enter 跳到下一处，Ctrl+Enter 从那一句开始播放': 'Find in the current lyrics: searches the original, romaji and translation; Enter goes to the next match, Ctrl+Enter plays from that line',
   '右键歌词': 'Right-click lyrics',
   '复制这一句或整首歌词（可带罗马音和翻译），或从这一句开始播放': 'Copy the line or the whole song (optionally with romaji and translation), or play from that line',

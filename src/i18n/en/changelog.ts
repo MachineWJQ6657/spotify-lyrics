@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.0': [
+    'New: the immersive lyric page (F11, or the button right of the song title). The main window fills the whole screen with the album cover behind it, the lyrics large and centred, the line being sung shading into the colour of the cover, romaji and kana in that colour. Made for a second screen or a television.',
+    'On the immersive page the song title and the player bar lie over the top and bottom: they come when the pointer moves and go 2.5 seconds after it rests. Space, the arrow keys, clicking a line to play from it and Ctrl+F work as usual. Esc or F11 again leaves it.',
+    'The earlier "focus mode" is now part of the immersive page.'
+  ],
   '0.4.100': [
     'A listening result can be gathered over several plays: when a song is skipped or paused before enough was heard, the lines already heard are kept and count the next time the song is played in the same way, instead of starting over.',
     'Kept lines are used only for the same song, the same lyrics and the same way of playing; when three lines of the play going on do not agree with them they are dropped. A play in which the crossfade setting changed neither keeps lines nor uses them. They are not kept when the app is closed.'

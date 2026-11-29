@@ -115,6 +115,8 @@ const checks = {
   listenEarlyAndWhen: renderer.includes('SLIDING_QUICK_WINDOWS') && renderer.includes('function showProvisional(') && renderer.includes('function windowHasLines(') && main.includes('provisionalOffsetMs') && main.includes('LISTEN_CHECK_LINES') && renderer.includes('sliding: true'),
   // 0.4.100: the lines of an unfinished listening session count in the next session of the same song, lyric timing and way of playing.
   listenCarriedLines: main.includes('carriedLines') && main.includes('dropCarried') && main.includes('CARRY_MAX_SONGS') && renderer.includes('function carryKeyOf('),
+  // 0.5.0: the immersive lyric page (the main window full screen, chrome that comes with the pointer, the cover's colour on the line being sung).
+  immersivePage: main.includes('window:fullscreen') && renderer.includes('chrome-hidden') && /\.app-shell\.immersive\s*\{[^}]*grid-template-rows/.test(rendererCss) && rendererCss.includes('--sy-cover') && renderer.includes('沉浸模式'),
   railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),

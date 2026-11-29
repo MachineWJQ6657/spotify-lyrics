@@ -97,6 +97,7 @@ contextBridge.exposeInMainWorld('syllable', {
     },
     minimize: () => ipcRenderer.invoke('window:minimize'),
     maximize: () => ipcRenderer.invoke('window:maximize'),
+    setFullScreen: (on: boolean) => ipcRenderer.invoke('window:fullscreen', on),
     close: () => ipcRenderer.invoke('window:close')
   },
   library: {

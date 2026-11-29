@@ -23,6 +23,7 @@ import { BrandMark } from './components/BrandMark'
 import { recordSurfaceRender } from './lib/render-probe'
 import { connectListener, listeningTrackId, subscribeListening } from './lib/listen-controller'
 import { displayLyricsOffset } from './lib/listened-offset'
+import { overlayHex } from './lib/overlay-colors'
 import { acousticController } from './lib/acoustic-controller'
 import { currentSessionCalibration } from './lib/session-calibration'
 import { timingStatus } from './lib/timing-status'
@@ -79,14 +80,32 @@ export function App() {
     try { localStorage.setItem(PANEL_KEY, value ? '0' : '1') } catch { /* view-only preference */ }
     return !value
   }), [])
-  // Focus mode: only the song header, the lyrics and the player bar. F11
-  // toggles it; Esc leaves it when nothing else is open to close first.
+  // The immersive page (0.5.0; "focus mode" before): the window fills the screen
+  // with the song's cover behind large lyrics in the cover's colour. The song
+  // header and the player bar come with the pointer and go again. F11 toggles
+  // it; Esc leaves it when nothing else is open to close first.
   const [focus, setFocus] = useState(readFocus)
   const toggleFocus = useCallback(() => setFocus(value => {
     try { localStorage.setItem(FOCUS_KEY, value ? '0' : '1') } catch { /* view-only preference */ }
     return !value
   }), [])
   const focusActive = focus && view === 'now'
+  useEffect(() => { void window.syllable.window.setFullScreen?.(focusActive) }, [focusActive])
+  // The header and the player bar of the immersive page: shown while the pointer moves, gone 2.5 s after it rests.
+  const [chromeShown, setChromeShown] = useState(true)
+  useEffect(() => {
+    if (!focusActive) { setChromeShown(true); return }
+    let timer = window.setTimeout(() => setChromeShown(false), 2500)
+    const wake = () => {
+      setChromeShown(true)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => setChromeShown(false), 2500)
+    }
+    window.addEventListener('mousemove', wake)
+    window.addEventListener('keydown', wake)
+    return () => { window.clearTimeout(timer); window.removeEventListener('mousemove', wake); window.removeEventListener('keydown', wake) }
+  }, [focusActive])
+  const coverColor = overlayHex(playback?.coverAccent)
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'F11') { event.preventDefault(); if (view === 'now') toggleFocus(); return }
@@ -177,7 +196,7 @@ export function App() {
 
   const panelButton = <button className="header-icon header-panel" aria-pressed={!panelCollapsed} aria-label={panelCollapsed ? t('展开设置面板') : t('收起设置面板')} title={panelCollapsed ? t('显示与同步：语言、校准、悬浮窗') : t('收起设置面板')} onClick={togglePanel}><SlidersHorizontal size={16} /></button>
   const settingsView = SETTINGS_VIEWS.includes(view)
-  return <div className={`app-shell view-${view}`} onDragOver={event => event.preventDefault()} onDrop={event => void importDroppedLyrics(event)} style={{ '--lyric-size': `${settings.fontSize}px` } as React.CSSProperties}>
+  return <div className={`app-shell view-${view}${focusActive ? ' immersive' : ''}${focusActive && !chromeShown && !editorOpen ? ' chrome-hidden' : ''}`} onDragOver={event => event.preventDefault()} onDrop={event => void importDroppedLyrics(event)} style={{ '--lyric-size': `${settings.fontSize}px`, ...(coverColor ? { '--sy-cover': coverColor } : {}) } as React.CSSProperties}>
     <Backdrop cover={playback?.track?.coverUrl || undefined} />
     <Titlebar title={t(VIEW_TITLES[view])} />
     <div className={`body-grid ${panelCollapsed ? 'panel-collapsed' : ''} ${focusActive ? 'focus-mode' : ''}`}>
@@ -194,7 +213,7 @@ export function App() {
             <p><span {...artistPresentation}>{playback?.track?.artist ?? t('连接 Spotify 后自动开始')}</span>{(showAlbum || !playback?.track) && <><i /><span {...albumPresentation}>{playback?.track?.album ?? 'Syllable'}</span></>}</p>
             </div>
           </div>
-          <div className="source-badges">{status.tone !== 'neutral' && <span className={`timing-chip tone-${status.tone}`} title={status.title}>{status.tone === 'listening' && <span className="listen-pulse" />}{status.label}</span>}{demoMode && <span className="not-connected">{t('打开 Spotify 桌面端并播放歌曲')}</span>}{(demoMode || !playback?.track) && <button className="header-browse" title={t('不用播放，搜索一首歌看歌词')} onClick={() => setView('browse')}><Search size={13} />{t('查歌词')}</button>}{mixLabel && <span title={t('这首歌带有 Spotify 自定义转场')}><Sparkles size={13} />{mixLabel}</span>}<SourceMenu document={activeLyrics} label={sourceText} disabled={demoMode || !playback?.track} onSelect={setLyricsSource} onSearch={openEditor} /><button className="header-icon header-focus" aria-pressed={focusActive} aria-label={t('专注模式')} title={focusActive ? t('退出专注模式（Esc 或 F11）') : t('专注模式：只显示歌词（F11）')} onClick={toggleFocus}>{focusActive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button><button className="header-icon header-edit" aria-label={t('编辑')} title={t('搜索歌词、编辑与逐行校时')} onClick={openEditor}><PencilLine size={15} /></button>{panelButton}</div>
+          <div className="source-badges">{status.tone !== 'neutral' && <span className={`timing-chip tone-${status.tone}`} title={status.title}>{status.tone === 'listening' && <span className="listen-pulse" />}{status.label}</span>}{demoMode && <span className="not-connected">{t('打开 Spotify 桌面端并播放歌曲')}</span>}{(demoMode || !playback?.track) && <button className="header-browse" title={t('不用播放，搜索一首歌看歌词')} onClick={() => setView('browse')}><Search size={13} />{t('查歌词')}</button>}{mixLabel && <span title={t('这首歌带有 Spotify 自定义转场')}><Sparkles size={13} />{mixLabel}</span>}<SourceMenu document={activeLyrics} label={sourceText} disabled={demoMode || !playback?.track} onSelect={setLyricsSource} onSearch={openEditor} /><button className="header-icon header-focus" aria-pressed={focusActive} aria-label={t('沉浸模式')} title={focusActive ? t('退出沉浸模式（Esc 或 F11）') : t('沉浸模式：全屏大字歌词（F11）')} onClick={toggleFocus}>{focusActive ? <Minimize2 size={14} /> : <Maximize2 size={14} />}</button><button className="header-icon header-edit" aria-label={t('编辑')} title={t('搜索歌词、编辑与逐行校时')} onClick={openEditor}><PencilLine size={15} /></button>{panelButton}</div>
         </div>
         <div className={`lyric-card ${settings.mainAlignment === 'center' ? 'lyrics-centered' : ''}`}>
         <ClockedLyricsStage playback={playback} document={shownLyrics} offsetMs={lyricOffset} sessionCalibration={sessionCalibration} enabled={settings.enabledLanguages} romanization={settings.romanization} onRetry={retryCurrentLyrics}

@@ -107,7 +107,7 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
       <article><Keyboard /><strong>Ctrl + Alt + U</strong><span>{t('解锁并显示歌词控制栏；鼠标移到锁定歌词上也可唤出控制栏。快捷键被占用时，可右键绿色音符托盘选择“解锁并显示歌词控制栏”。')}</span></article>
       <article><Keyboard /><strong>Ctrl + Alt + S</strong><span>{t('打开客户端；关闭窗口后也可单击右下角绿色音符托盘图标。右键托盘可退出程序；图标可能在 Windows 的隐藏图标箭头中。')}</span></article>
       <article><Keyboard /><strong>{t('空格 · ← →')}</strong><span>{t('在主窗口里播放 / 暂停，快退或快进 5 秒；点任意一句歌词可以从那一句开始播放')}</span></article>
-      <article><Keyboard /><strong>F11</strong><span>{t('专注模式：主窗口只留歌名、歌词和播放条，Esc 或再按一次 F11 退出')}</span></article>
+      <article><Keyboard /><strong>F11</strong><span>{t('沉浸模式：全屏显示大字歌词，背景是专辑封面；动一下鼠标出现歌名和播放条，Esc 或再按一次 F11 退出')}</span></article>
       <article><Keyboard /><strong>Ctrl + F</strong><span>{t('在当前歌词里查找：原文、罗马音和翻译都能搜，Enter 跳到下一处，Ctrl+Enter 从那一句开始播放')}</span></article>
       <article><MousePointerClick /><strong>{t('右键歌词')}</strong><span>{t('复制这一句或整首歌词（可带罗马音和翻译），或从这一句开始播放')}</span></article>
       <article><Keyboard /><strong>Ctrl + Alt + L</strong><span>{t('显示或隐藏桌面悬浮歌词')}</span></article>

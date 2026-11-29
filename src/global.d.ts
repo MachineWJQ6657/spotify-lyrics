@@ -63,7 +63,7 @@ interface SyllableApi {
     onVisibilityChanged(callback: (visible: boolean) => void): () => void
     onClickThroughChanged(callback: (value: boolean) => void): () => void
   }
-  window: { show(section?: 'overlay-settings'): Promise<boolean>; onShowSection?(callback: (section: string) => void): () => void; minimize(): Promise<void>; maximize(): Promise<void>; close(): Promise<void>;
+  window: { show(section?: 'overlay-settings'): Promise<boolean>; onShowSection?(callback: (section: string) => void): () => void; minimize(): Promise<void>; maximize(): Promise<void>; setFullScreen?(on: boolean): Promise<boolean>; close(): Promise<void>;
     visibility(): Promise<boolean>; onVisibilityChanged(callback: (visible: boolean) => void): () => void }
   /** Windows login item (installed build only). */
   /** Small covers kept for songs played on this computer, by song id (electron/cover-store.ts). */

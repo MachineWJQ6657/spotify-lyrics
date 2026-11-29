@@ -827,3 +827,36 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 @container main (max-width: 540px) {
   .main-content .lyric-card .lyrics-viewport { padding-left: 2px; }
 }
+
+/* ---------- The immersive lyric page (0.5.0) ----------
+   The window over the whole screen: the song's cover behind, large lyrics in the middle, the line being sung
+   shading into the cover's colour (--sy-cover, from the playing song; white without one). The song header and the
+   player bar lie over the page and come with the pointer. Nothing here animates on its own. */
+/* The title bar is gone and the player bar lies over the page: the page is the grid's only row. */
+.app-shell.immersive { grid-template-rows: minmax(0, 1fr); }
+.app-shell.immersive .titlebar { display: none; }
+.app-shell.immersive .app-backdrop::after { background: linear-gradient(180deg, rgba(8, 10, 9, .38) 0%, rgba(8, 10, 9, .5) 50%, rgba(8, 10, 9, .72) 100%); }
+.app-shell.immersive .main-content { padding: 0 max(40px, 8vw); }
+.app-shell.immersive .now-header {
+  position: absolute; top: 0; left: 0; right: 0; z-index: 12; padding: 18px 26px 26px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, .55), transparent); transition: opacity 240ms linear;
+}
+.app-shell.immersive .player-bar {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 12; height: 84px; border-top: 0;
+  background: linear-gradient(0deg, rgba(0, 0, 0, .7), transparent); transition: opacity 240ms linear;
+}
+.app-shell.immersive.chrome-hidden .now-header, .app-shell.immersive.chrome-hidden .player-bar { opacity: 0; pointer-events: none; }
+.app-shell.immersive.chrome-hidden { cursor: none; }
+.app-shell.immersive .lyric-card { grid-row: 1 / -1; }
+.app-shell.immersive .lyrics-viewport { padding: 0 12px; mask-image: linear-gradient(to bottom, transparent 0, #000 26%, #000 72%, transparent 100%); }
+.app-shell.immersive .lyric-group { align-items: center; text-align: center; min-height: 0; padding: clamp(14px, 3.2vh, 34px) 0; }
+.app-shell.immersive .lyric-primary { font-size: clamp(38px, 7.4vh, 104px); line-height: 1.24; }
+.app-shell.immersive .lyric-secondary { margin-top: .5em; font-size: clamp(17px, 2.7vh, 38px); }
+.app-shell.immersive .lyric-secondary.romanization, .app-shell.immersive .lyric-secondary.kana { font-size: clamp(15px, 2.3vh, 32px); }
+/* The line being sung: from white into the cover's colour, as on the desktop lyrics. */
+.app-shell.immersive .lyric-group.active .lyric-primary:not(.karaoke-line) {
+  background: linear-gradient(180deg, #fff 42%, var(--sy-cover, #fff) 125%); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.app-shell.immersive .lyric-group.active .lyric-secondary.romanization, .app-shell.immersive .lyric-group.active .lyric-secondary.kana,
+.app-shell.immersive .lyric-group.active .lyric-primary rt { color: var(--sy-cover, var(--sy-accent-text)); }
+.app-shell.immersive .lyric-group.find-match::after, .app-shell.immersive .lyric-group.find-current::after { left: 25%; right: 25%; }

@@ -21,7 +21,9 @@ Done on 2026-11-30 on an Apple Silicon Mac (Node 22, Electron 44.2.0). What was 
 
 - `libspotifyctl` declares `"os": ["win32"]`, `"cpu": ["x64"]`, and `npm ci` on macOS stops there (`EBADPLATFORM`).
   It is now in `optionalDependencies`: macOS skips it, and the lockfile changed in flags only (no version moved).
-  **Still to confirm on Windows:** `npm ci` installs it as before and the package contains it (`asarUnpack` names it).
+  Confirmed on Windows the same day: `npm ci` installs it with its DLL, all 1698 tests pass, the package passes
+  `scripts/verify-package.cjs` (156 checks) and holds `libspotifyctl` under `app.asar.unpacked`, and the packaged
+  program starts its worker from there (Spotify was not running, so no song was read in that run).
 - This Electron version does not fetch its program at install. The first `electron` run does, or
   `node node_modules/electron/install.js`.
 - `koffi` is only loaded inside the worker that `electron/local-spotify.ts` starts, and `LocalSpotifyService.start`

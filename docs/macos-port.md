@@ -79,6 +79,51 @@ behind an interface and write a second implementation (for example `electron/loc
   are expected under `~/Library/Application Support/Spotify/Users` *(check)*. `src/lib/fade-trim.ts` (crossfade
   shortening the reported length) works from what the source reports and needs no path.
 
+**Built on 2026-11-30** (Spotify 1.3.9, Apple Silicon): `electron/local-playback.ts` is the interface
+(`LocalPlaybackSource`), `electron/local-spotify-mac.ts` the macOS source (`MacSpotifyService`), and `main.ts` picks
+one by `process.platform`. `local-spotify.ts` was not touched: its built chunk is the same file, byte for byte, before
+and after.
+
+What was measured or seen:
+
+- Starting `osascript` for a question takes about 100 ms. One open `osascript -l JavaScript` process that answers
+  request lines on its input takes about 8 ms for each property it reads: about 25 ms for state, position and id,
+  about 66 ms with the song's name, artist, album, length and cover address as well. The source uses the open process.
+- `duration` of a track comes in milliseconds, although the dictionary says seconds. `player position` comes in seconds
+  with a millisecond part.
+- In the script, the length of what was read from the input arrives as text (`"0"` at the end of input), so a plain
+  test for "nothing read" never holds and the process spins instead of ending. The script makes it a number first; a
+  test runs the real script and expects it to end when its input closes.
+- A song's `id` in a snapshot is made from artist, title and album exactly as on Windows (a test holds the two
+  together), so a library brought over finds its songs where both systems name them alike; Spotify's own id goes in
+  `spotifyId`. Whether the two systems do name every song alike (several artists, for one) is not known *(check)*.
+- The cover address is on `i.scdn.co`. It is fetched once per song and handed on as a data URL, because the kept covers
+  of the library and the colour taken from a cover work from data URLs.
+- The announcement `com.spotify.client.PlaybackStateChanged` is subscribed to and only makes the source ask at once;
+  its keys are not read. Whether it arrives was not seen: nothing changed in Spotify during the run *(check)*.
+- No "allow to control Spotify" prompt appeared: the test instance was started from a program that already had the
+  permission. A packaged app will be asked for itself *(check)*. A refusal (error −1743) is reported in the test log
+  and asked again a minute later.
+- In a test instance without windows, with a song paused in Spotify: the snapshot had the right song, position, length
+  and play state, the lyrics were looked up and shown (48 lines with translation and romaji), the cover arrived, and
+  quitting ended the `osascript` process. Spotify was left as it was.
+
+Still open, all of it needing a song that plays:
+
+- **The clock.** Between answers the position runs on the computer's time; an answer one second later moves it only
+  when it disagrees (`advanceMacAnchor`: 600 ms or more is taken as a seek, within 40 ms nothing changes, in between
+  half is taken up). These numbers are a first setting. A test instance with `--syllable-qa-log` writes a line
+  `mac clock: …` for every thirty answers of a playing song: read those before trusting or changing them *(measure)*.
+- A change of song, a seek made in Spotify, the end of a song, what the reported length does with crossfade on, and
+  whether asking `running()` really leaves a closed Spotify closed *(check)*.
+- `play`, `pause`, `next track`, `previous track` and setting the position were run against a stand-in only, not
+  against Spotify.
+- The line that is marked at a position: a window that is never shown does not run its visual clock, so the test
+  instance without windows cannot show it.
+- `enteredAtEnd` is not set by this source, so every play counts as "picked". Before listening calibration is used on
+  macOS (part 4), the key of a play's conditions (`conditionsKey` in `src/lib/play-conditions.ts`) should name the
+  system: offsets in a library from Windows were measured through another clock.
+
 ### 2. The overlay
 
 The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTaskbar`, `thickFrame`, `resizable`).
@@ -143,7 +188,8 @@ calibration work without it.
 
 ## Order of work
 
-1. Step 0, then the macOS playback source: lyrics following the song in the main window.
+1. Step 0 (done), then the macOS playback source: lyrics following the song in the main window (built; its checks
+   with a playing song are open, see part 1).
 2. The overlay: on top, on all desktops, click-through, resizing, the toolbar.
 3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login.
 4. A package that installs on another Mac.

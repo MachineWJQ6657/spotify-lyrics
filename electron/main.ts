@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron'
 import { OVERLAY_GRIP_PX, visibleOverlayPlacement } from './overlay-placement'
 import path from 'node:path'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
@@ -7,7 +7,7 @@ import { SpotifyRateLimitError, SpotifyService } from './spotify'
 import { isLyricsSourceId, timedLyricsStats } from './lyrics-provider'
 import { fetchLyrics, lyricsThread, onLyricsWorkerReport, searchLyrics, stopLyricsWorker } from './lyrics-client'
 import { romanizeLines, kanaLines, readingLines, analyzeJapaneseLines } from './romanizer'
-import type { LocalSpotifyService } from './local-spotify'
+import type { LocalPlaybackSource } from './local-playback'
 import { WindowBoundsStore, type StoredWindowBounds } from './store'
 import { enforceWindowsToolWindow, type ToolWindowStyleResult } from './windows-tool-window'
 import { inspectWindowRegion } from './windows-window-region'
@@ -74,7 +74,7 @@ let audioCaptureGrantUntil = 0
  * change or a capture fails.
  */
 let captureScreenSource: Electron.DesktopCapturerSource | null = null
-let localSpotify: LocalSpotifyService | null = null
+let localSpotify: LocalPlaybackSource | null = null
 let mainWindow: BrowserWindow | null = null
 let overlayWindow: BrowserWindow | null = null
 let overlayControlsWindow: BrowserWindow | null = null
@@ -2299,8 +2299,17 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   if (!headlessAudioQa) createTray()
   if (forceOverlayForQa) setTimeout(showOverlay, 1200)
   await spotify.restore()
-  void import('./local-spotify').then(({ LocalSpotifyService }) => {
-    localSpotify = new LocalSpotifyService()
+  // The Spotify desktop app on this computer: the media session on Windows, Spotify's AppleScript dictionary on macOS.
+  const localSource: Promise<LocalPlaybackSource> = process.platform === 'darwin'
+    ? import('./local-spotify-mac').then(({ MacSpotifyService }) => new MacSpotifyService({
+      subscribe: onChange => {
+        const id = systemPreferences.subscribeNotification('com.spotify.client.PlaybackStateChanged', () => onChange())
+        return () => systemPreferences.unsubscribeNotification(id)
+      }
+    }))
+    : import('./local-spotify').then(({ LocalSpotifyService }) => new LocalSpotifyService())
+  void localSource.then(source => {
+    localSpotify = source
     localSpotify.start(snapshot => {
       // Repeated empty native polls must not starve the Web-only fallback.
       if (snapshot || lastPlayback?.playbackSource === 'local') playbackRefreshes.invalidate()

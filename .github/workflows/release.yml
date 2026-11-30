@@ -1,0 +1,94 @@
+name: Release
+
+# Builds the packages of one version on both systems and publishes them together as one GitHub release. Installed
+# copies update themselves from the latest release (electron/app-updater.ts, electron/update-feed.ts).
+#
+#   - Pushing the tag v<version>, where <version> is the version in package.json, builds, checks and publishes.
+#   - Run by hand ("Run workflow") it builds and checks only. Nothing is published.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+jobs:
+  mac:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: The tag names the version of package.json
+        if: github.ref_type == 'tag'
+        run: test "v$(node -p "require('./package.json').version")" = "$GITHUB_REF_NAME"
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - run: npm test
+      # --publish never: electron-builder would otherwise publish on its own when it sees a tag.
+      - name: Package (dmg and zip, Apple Silicon and Intel)
+        run: npx electron-builder --mac --publish never
+      - name: Check both packages
+        run: |
+          node scripts/verify-package-mac.cjs release/mac-arm64/Syllable.app
+          node scripts/verify-package-mac.cjs release/mac/Syllable.app
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: mac
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            release/*.dmg
+            release/*-mac-*.zip
+            release/latest-mac.yml
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - run: npm test
+      - name: Package (installer and portable zip)
+        run: npx electron-builder --win --publish never
+      - name: Check the package
+        run: node scripts/verify-package.cjs release/win-unpacked
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: windows
+          if-no-files-found: error
+          retention-days: 3
+          path: |
+            release/*-Setup.exe
+            release/*-Portable.zip
+            release/latest.yml
+
+  publish:
+    # One release with the packages of both systems, made only when both were built and checked.
+    if: github.ref_type == 'tag'
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: packages
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -l packages
+          gh release create "$GITHUB_REF_NAME" packages/* --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Syllable ${GITHUB_REF_NAME#v}" --generate-notes

@@ -24,3 +24,19 @@ jobs:
         run: npm test
       - name: No release artifacts, recordings or models in the index
         run: npm run verify:repo
+
+  test-mac:
+    # The macOS parts (playback source, updater, the script that replaces the app) have tests that run only here.
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck and build
+        run: npm run build
+      - name: Unit and integration tests
+        run: npm test

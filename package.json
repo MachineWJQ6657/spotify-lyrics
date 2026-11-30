@@ -130,7 +130,13 @@
       "entitlementsInherit": "build/entitlements.mac.plist",
       "extendInfo": {
         "NSAppleEventsUsageDescription": "Syllable 读取 Spotify 正在播放的歌曲和播放进度来显示同步歌词，并在你点击歌词或播放按钮时控制播放。"
-      }
+      },
+      "extraResources": [
+        {
+          "from": "build/dock",
+          "to": "dock"
+        }
+      ]
     }
   }
 }

@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { commandKeyHeld, keyNames } from '../lib/platform'
 import { createPortal } from 'react-dom'
 import { AlertCircle, ChevronDown, ChevronUp, Copy, LocateFixed, Music2, Play, RefreshCw, Search, X } from 'lucide-react'
 import type { LyricLine, LyricTrack, LyricsDocument } from '../types'
@@ -333,7 +334,7 @@ export function LyricsStage({ document, positionMs, enabled, romanization, onRet
           if (event.key === 'Escape') { event.preventDefault(); setFind(null) }
           if (event.key !== 'Enter') return
           event.preventDefault()
-          if (event.ctrlKey && currentMatch >= 0 && onSeekLine) seekLine(currentMatch)
+          if (commandKeyHeld(event) && currentMatch >= 0 && onSeekLine) seekLine(currentMatch)
           else if (matches.length) setFind({ query: find.query, cursor: stepMatch(findCursor, matches.length, event.shiftKey ? -1 : 1) })
         }} />
       <span className="lyrics-find-count" role="status">{!find.query.trim() ? '' : matches.length ? `${findCursor + 1} / ${matches.length}` : t('没有找到')}</span>
@@ -349,7 +350,7 @@ export function LyricsStage({ document, positionMs, enabled, romanization, onRet
       {rowTexts.some(texts => texts.slice(1).some(text => text.trim())) && <button type="button" role="menuitem" onClick={() => copyText(songText(rowTexts, true), t('已复制整首歌词'))}><Copy size={14} />{t('复制整首歌词（含注音和翻译）')}</button>}
       <i role="separator" />
       {onSeekLine && base.lines[menu.index] && <button type="button" role="menuitem" onClick={() => { const index = menu.index; setMenu(null); seekLine(index) }}><Play size={14} />{seekLabel ? t('从这一句播放（{time}）', { time: seekLabel(base.lines[menu.index]) }) : t('从这一句播放')}</button>}
-      <button type="button" role="menuitem" onClick={() => { setMenu(null); openFind() }}><Search size={14} />{t('在歌词中查找')}<kbd>Ctrl+F</kbd></button>
+      <button type="button" role="menuitem" onClick={() => { setMenu(null); openFind() }}><Search size={14} />{t('在歌词中查找')}<kbd>{keyNames('Ctrl+F')}</kbd></button>
     </div>, window.document.body)}
     {toast && <div className="lyrics-toast" role="status">{toast}</div>}
     {!following && !reading && <button className="lyrics-follow-button" title={t('同步到正在播放的歌词')} onClick={() => {

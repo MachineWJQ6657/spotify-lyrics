@@ -1,4 +1,5 @@
 import { EN } from '../i18n/en'
+import { keyNames } from './platform'
 
 /**
  * The interface language. The source text of the interface is Chinese: code
@@ -26,7 +27,7 @@ export function currentLanguage(): Language { return activeLanguage }
 
 /** Chinese source text in, the current language out. `{name}` placeholders are filled from `values`. */
 export function t(text: string, values?: Record<string, string | number>): string {
-  const template = activeLanguage === 'en' ? EN[text] ?? text : text
+  const template = keyNames(activeLanguage === 'en' ? EN[text] ?? text : text)
   return values ? template.replace(/\{(\w+)\}/g, (match, name: string) => name in values ? String(values[name]) : match) : template
 }
 
@@ -36,7 +37,7 @@ export function t(text: string, values?: Record<string, string | number>): strin
  */
 export function tc(text: string, context: string, values?: Record<string, string | number>): string {
   if (activeLanguage !== 'en') return t(text, values)
-  const template = EN[`${text}@@${context}`] ?? EN[text] ?? text
+  const template = keyNames(EN[`${text}@@${context}`] ?? EN[text] ?? text)
   return values ? template.replace(/\{(\w+)\}/g, (match, name: string) => name in values ? String(values[name]) : match) : template
 }
 

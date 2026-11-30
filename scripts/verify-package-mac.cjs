@@ -52,6 +52,9 @@ const checks = {
   macPlaybackSource: macSource.includes('osascript') && macSource.includes("Application('Spotify')")
     && main.includes('com.spotify.client.PlaybackStateChanged'),
   ctcRunner: fs.existsSync(path.join(resources, 'audio-sync', 'romaji-ctc-runner.py')),
+  // The three colourings for the Dock, beside the resources every system gets.
+  dockIcons: ['icon.png', 'icon-light.png', 'icon-green.png'].every(name => fs.existsSync(path.join(resources, 'dock', name)))
+    && fs.existsSync(path.join(resources, 'icon.png')),
   // Keeping itself up to date: the part common to all systems, the macOS part, and the address of the releases.
   updater: main.includes('app:update-install') && chunk('app-updater').includes('the package does not match the list')
     && chunk('mac-update-install').includes('/usr/bin/codesign') && chunk('update-feed').includes('releases/latest/download'),

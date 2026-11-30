@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type WheelEvent as ReactWheelEvent } from 'react'
+import { commandKeyHeld } from './lib/platform'
 import { finishPointerDrag } from './lib/pointer-drag'
 import { currentLanguage, t } from './lib/i18n'
 import { usePlaybackConnection } from './hooks/usePlayback'
@@ -173,7 +174,7 @@ export function Overlay() {
   }
   // Unlocked: Ctrl + wheel over the lyrics resizes the text in 2 px steps.
   const adjustFontSize = (event: ReactWheelEvent<HTMLDivElement>) => {
-    if (settings.positionLocked || !event.ctrlKey || !event.deltaY) return
+    if (settings.positionLocked || !commandKeyHeld(event) || !event.deltaY) return
     const fontSize = Math.max(34, Math.min(88, settings.fontSize + (event.deltaY < 0 ? 2 : -2)))
     if (fontSize !== settings.fontSize) patchSettings({ fontSize })
   }

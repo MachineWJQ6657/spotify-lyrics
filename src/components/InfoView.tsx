@@ -14,6 +14,7 @@ import { fadeMemory } from '../lib/fade-trim'
 import { APP_ICONS, appIconOf, type AppIcon } from '../lib/app-icon'
 import { BrandMark } from './BrandMark'
 import { updateStatusText, type AppUpdateState } from '../lib/app-update'
+import { keyNames, onMac } from '../lib/platform'
 
 
 /** Measured delta > 0: the file runs ahead of the singing (shown too early). */
@@ -91,12 +92,12 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
           <option value="zh">中文</option>{/* i18n-ignore */}
           <option value="en">English</option>
         </select></article>
-      <article><AppWindow /><div><strong>{t('应用图标')}</strong><span>{t('任务栏、托盘和窗口里的图标：{name}', { name: iconName(appIconOf(settings.appIcon)) })}</span></div>
+      <article><AppWindow /><div><strong>{t('应用图标')}</strong><span>{onMac() ? t('程序坞里的图标：{name}', { name: iconName(appIconOf(settings.appIcon)) }) : t('任务栏、托盘和窗口里的图标：{name}', { name: iconName(appIconOf(settings.appIcon)) })}</span></div>
         <div className="icon-options" role="radiogroup" aria-label={t('应用图标')}>
           {APP_ICONS.map(icon => <button key={icon} type="button" role="radio" aria-checked={appIconOf(settings.appIcon) === icon} aria-label={iconName(icon)} title={iconName(icon)} onClick={() => patchSettings({ appIcon: icon })}><BrandMark size={30} icon={icon} /></button>)}
         </div></article>
       <article><Clock3 /><div><strong>{t('本曲时间校准')}</strong><span>{offsetMs > 0 ? '+' : ''}{offsetMs} ms · {clockMode}</span></div><button onClick={() => manual ? clearSessionCalibration() : activeLyrics ? setLyricsOffset(0) : patchSettings({ offsetMs: 0 })}>{manual ? t('撤销本次') : t('归零')}</button></article>
-      {loginItem?.supported && <article><Power /><div><strong>{t('开机启动')}</strong><span>{loginItem.enabled ? t('登录 Windows 后自动在后台启动，只显示桌面歌词') : t('登录 Windows 后不自动启动')}</span></div><button onClick={() => void toggleLoginItem()}>{loginItem.enabled ? tc('关闭', 'toggle') : t('开启')}</button></article>}
+      {loginItem?.supported && <article><Power /><div><strong>{t('开机启动')}</strong><span>{onMac() ? (loginItem.enabled ? t('登录后自动在后台启动，只显示桌面歌词') : t('登录后不自动启动')) : loginItem.enabled ? t('登录 Windows 后自动在后台启动，只显示桌面歌词') : t('登录 Windows 后不自动启动')}</span></div><button onClick={() => void toggleLoginItem()}>{loginItem.enabled ? tc('关闭', 'toggle') : t('开启')}</button></article>}
       {update?.supported && <article><Download /><div><strong>{t('自动更新')}</strong><span title={update.phase === 'error' ? update.message : undefined}>{updateStatusText(update)}</span></div><button disabled={updateBusy} onClick={updateAction}>{update.phase === 'ready' ? t('重启并安装') : t('检查更新')}</button></article>}
       <article><Settings2 /><div><strong>{t('逐行编辑')}</strong><span>{t('搜索、改词与取当前时间')}</span></div><button onClick={openEditor}>{t('打开')}</button></article>
     </div>
@@ -126,14 +127,14 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
     </div>}
     <ChangelogCard />
     <div className="help-grid">
-      <article><Keyboard /><strong>Ctrl + Alt + U</strong><span>{t('解锁并显示歌词控制栏；鼠标移到锁定歌词上也可唤出控制栏。快捷键被占用时，可右键绿色音符托盘选择“解锁并显示歌词控制栏”。')}</span></article>
-      <article><Keyboard /><strong>Ctrl + Alt + S</strong><span>{t('打开客户端；关闭窗口后也可单击右下角绿色音符托盘图标。右键托盘可退出程序；图标可能在 Windows 的隐藏图标箭头中。')}</span></article>
+      <article><Keyboard /><strong>{keyNames('Ctrl + Alt + U')}</strong><span>{t('解锁并显示歌词控制栏；鼠标移到锁定歌词上也可唤出控制栏。快捷键被占用时，可右键绿色音符托盘选择“解锁并显示歌词控制栏”。')}</span></article>
+      <article><Keyboard /><strong>{keyNames('Ctrl + Alt + S')}</strong><span>{t('打开客户端；关闭窗口后也可单击右下角绿色音符托盘图标。右键托盘可退出程序；图标可能在 Windows 的隐藏图标箭头中。')}</span></article>
       <article><Keyboard /><strong>{t('空格 · ← →')}</strong><span>{t('在主窗口里播放 / 暂停，快退或快进 5 秒；点任意一句歌词可以从那一句开始播放')}</span></article>
       <article><Keyboard /><strong>F11</strong><span>{t('沉浸模式：全屏显示大字歌词，背景是专辑封面；动一下鼠标出现歌名和播放条，Esc 或再按一次 F11 退出')}</span></article>
-      <article><Keyboard /><strong>Ctrl + F</strong><span>{t('在当前歌词里查找：原文、罗马音和翻译都能搜，Enter 跳到下一处，Ctrl+Enter 从那一句开始播放')}</span></article>
+      <article><Keyboard /><strong>{keyNames('Ctrl + F')}</strong><span>{t('在当前歌词里查找：原文、罗马音和翻译都能搜，Enter 跳到下一处，Ctrl+Enter 从那一句开始播放')}</span></article>
       <article><MousePointerClick /><strong>{t('右键歌词')}</strong><span>{t('复制这一句或整首歌词（可带罗马音和翻译），或从这一句开始播放')}</span></article>
-      <article><Keyboard /><strong>Ctrl + Alt + L</strong><span>{t('显示或隐藏桌面悬浮歌词')}</span></article>
-      <article><Keyboard /><strong>Ctrl + Alt + M</strong><span>{t('锁定 / 解锁桌面歌词。锁定后歌词不挡鼠标，点击穿透到下面的窗口；未锁定时可拖动、缩放，Ctrl+滚轮调字号')}</span></article>
+      <article><Keyboard /><strong>{keyNames('Ctrl + Alt + L')}</strong><span>{t('显示或隐藏桌面悬浮歌词')}</span></article>
+      <article><Keyboard /><strong>{keyNames('Ctrl + Alt + M')}</strong><span>{t('锁定 / 解锁桌面歌词。锁定后歌词不挡鼠标，点击穿透到下面的窗口；未锁定时可拖动、缩放，Ctrl+滚轮调字号')}</span></article>
       <article><CircleHelp /><strong>{t('歌词不匹配')}</strong><span>{t('在「正在播放」页点来源标签换一个歌词来源，或点「编辑」搜索其他版本、逐行校时。')}</span></article>
     </div>
     <AudioSyncPanel />

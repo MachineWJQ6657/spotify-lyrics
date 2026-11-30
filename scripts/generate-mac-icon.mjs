@@ -1,8 +1,10 @@
-// Draws Syllable's icon for macOS and writes build/icon.icns. Runs on macOS only (it ends with `iconutil`):
+// Draws Syllable's icon for macOS. Runs on macOS only (it ends with `iconutil`):
 //   node scripts/generate-mac-icon.mjs
+// It writes build/icon.icns, the app's icon (dark colouring), and build/dock/icon.png, icon-light.png and
+// icon-green.png, the three colourings as the Dock shows them while the app runs (settings.appIcon).
 //
-// The drawing is the one of scripts/generate-icon.ps1 (three lyric lines set as an S on a rounded tile, dark
-// colouring) and its numbers are copied from there. Two things follow macOS instead: the tile takes 824 of 1024
+// The drawing is the one of scripts/generate-icon.ps1 (three lyric lines set as an S on a rounded tile) and its
+// numbers and colours are copied from there. Two things follow macOS instead: the tile takes 824 of 1024
 // pixels with free room around it, and its corners have the radius of the system's icons. Every size is drawn on
 // its own from the geometry, not scaled down from a large picture.
 import { execFileSync } from 'node:child_process'
@@ -16,10 +18,12 @@ import { crc32, deflateSync } from 'node:zlib'
 // where they reach, how far the first is set in from the left and the last from the right, the sung part of the
 // middle line, and the width of the tile's inner outline.
 const DESIGN = { tile: 12, side: 232, rows: [42, 104, 166], height: 48, left: 46, right: 210, shift: 48, sung: 92, edge: 3 }
-const COLOURS = {
-  tileFrom: [0x33, 0x47, 0x3b], tileTo: [0x12, 0x1a, 0x15],
-  edge: [255, 255, 255, 33 / 255],
-  sung: [0x1e, 0xd7, 0x60, 1], rest: [0xf4, 0xf7, 0xf5, 1], next: [255, 255, 255, 77 / 255]
+const hex = (value, solid = 1) => [parseInt(value.slice(1, 3), 16), parseInt(value.slice(3, 5), 16), parseInt(value.slice(5, 7), 16), solid]
+// By file name. Sung: the lines already sung. Rest: the part of the middle line not sung yet. Next: the line to come.
+const COLOURINGS = {
+  'icon': { tileFrom: hex('#33473b'), tileTo: hex('#121a15'), edge: hex('#ffffff', 33 / 255), sung: hex('#1ed760'), rest: hex('#f4f7f5'), next: hex('#ffffff', 77 / 255) },
+  'icon-light': { tileFrom: hex('#ffffff'), tileTo: hex('#e2e9e5'), edge: hex('#0b1f14', 36 / 255), sung: hex('#17c556'), rest: hex('#18221d'), next: hex('#18221d', 60 / 255) },
+  'icon-green': { tileFrom: hex('#3be27a'), tileTo: hex('#12b24a'), edge: null, sung: hex('#06140b'), rest: hex('#ffffff'), next: hex('#06140b', 71 / 255) }
 }
 // macOS: the tile's share of the picture, and its corner radius as a share of the tile's side.
 const MAC_TILE_SHARE = 824 / 1024
@@ -34,16 +38,16 @@ function inRounded(x, y, left, top, width, height, radius) {
 }
 
 /** The colour at a point of the drawing: red, green, blue and how solid, the last from 0 to 1. */
-function colourAt(x, y) {
+function colourAt(COLOURS, x, y) {
   const { tile, side, rows, height, left, right, shift, sung, edge } = DESIGN
   const corner = side * MAC_CORNER_SHARE
   if (!inRounded(x, y, tile, tile, side, side, corner)) return [0, 0, 0, 0]
   const along = Math.max(0, Math.min(1, (x - tile + y - tile) / (2 * side)))
-  let colour = COLOURS.tileFrom.map((from, at) => from + (COLOURS.tileTo[at] - from) * along)
+  let colour = COLOURS.tileFrom.slice(0, 3).map((from, at) => from + (COLOURS.tileTo[at] - from) * along)
   const over = ([red, green, blue, solid]) => {
     colour = [colour[0] + (red - colour[0]) * solid, colour[1] + (green - colour[1]) * solid, colour[2] + (blue - colour[2]) * solid]
   }
-  if (!inRounded(x, y, tile + edge, tile + edge, side - 2 * edge, side - 2 * edge, corner - edge)) over(COLOURS.edge)
+  if (COLOURS.edge && !inRounded(x, y, tile + edge, tile + edge, side - 2 * edge, side - 2 * edge, corner - edge)) over(COLOURS.edge)
   const span = right - left, round = height / 2
   if (inRounded(x, y, left + shift, rows[0], span - shift, height, round)) over(COLOURS.sung)
   if (inRounded(x, y, left, rows[1], span, height, round)) over(COLOURS.rest)
@@ -53,7 +57,7 @@ function colourAt(x, y) {
 }
 
 /** The icon as `pixels` × `pixels` bytes of red, green, blue and transparency; each pixel is the mean of 64 points. */
-function drawIcon(pixels) {
+function drawIcon(pixels, colours = COLOURINGS.icon) {
   const steps = 8
   const scale = DESIGN.side / (pixels * MAC_TILE_SHARE)
   const margin = pixels * (1 - MAC_TILE_SHARE) / 2
@@ -61,7 +65,7 @@ function drawIcon(pixels) {
   for (let row = 0; row < pixels; row += 1) for (let column = 0; column < pixels; column += 1) {
     let red = 0, green = 0, blue = 0, solid = 0
     for (let j = 0; j < steps; j += 1) for (let i = 0; i < steps; i += 1) {
-      const colour = colourAt(DESIGN.tile + (column + (i + .5) / steps - margin) * scale, DESIGN.tile + (row + (j + .5) / steps - margin) * scale)
+      const colour = colourAt(colours, DESIGN.tile + (column + (i + .5) / steps - margin) * scale, DESIGN.tile + (row + (j + .5) / steps - margin) * scale)
       red += colour[0] * colour[3]; green += colour[1] * colour[3]; blue += colour[2] * colour[3]; solid += colour[3]
     }
     const at = (row * pixels + column) * 4
@@ -96,7 +100,8 @@ if (process.platform !== 'darwin') {
   console.error('generate-mac-icon: needs macOS (iconutil)')
   process.exit(1)
 }
-const output = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build', 'icon.icns')
+const build = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'build')
+const output = path.join(build, 'icon.icns')
 const work = mkdtempSync(path.join(tmpdir(), 'syllable-icon-'))
 const iconset = path.join(work, 'icon.iconset')
 mkdirSync(iconset)
@@ -111,6 +116,12 @@ try {
   // A copy of the largest picture for looking at, when asked for one: node scripts/generate-mac-icon.mjs <png>
   if (process.argv[2]) writeFileSync(path.resolve(process.argv[2]), drawn.get(1024))
   console.log(`wrote ${path.relative(process.cwd(), output)}`)
+  mkdirSync(path.join(build, 'dock'), { recursive: true })
+  for (const [name, colours] of Object.entries(COLOURINGS)) {
+    const file = path.join(build, 'dock', `${name}.png`)
+    writeFileSync(file, png(drawIcon(512, colours), 512))
+    console.log(`wrote ${path.relative(process.cwd(), file)}`)
+  }
 } finally {
   rmSync(work, { recursive: true, force: true })
 }

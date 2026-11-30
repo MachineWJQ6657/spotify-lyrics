@@ -18,6 +18,7 @@ import { CoverStore } from './cover-store'
 import { accentFromPixels } from './cover-accent'
 import { trayTooltipText } from './tray-tooltip'
 import { MAC_TRAY_POINTS, macTrayBitmap } from './mac-tray-icon'
+import { MacLoginItem } from './mac-login-item'
 import { createMainWindowStateWriter, fitWindowToWorkArea, readMainWindowState } from './main-window-state'
 import { PlaybackRequestGate } from './playback-request-gate'
 import { PlaybackRefreshGate } from './playback-refresh-gate'
@@ -247,6 +248,18 @@ function appIconPath(extension: 'ico' | 'png') {
 
 function appIcon() {
   return nativeImage.createFromPath(appIconPath('ico'))
+}
+
+/**
+ * macOS: the Dock shows the app's own icon, the dark colouring. Another colouring is put there while the app runs,
+ * from pictures drawn with the free room a Dock icon has (build/dock, scripts/generate-mac-icon.mjs). The dark one
+ * is only set on a change back to it, so that an untouched Dock icon stays the system's own rendering.
+ */
+function applyDockIcon(changed = false) {
+  if (process.platform !== 'darwin' || !app.dock || (chosenAppIcon() === 'dark' && !changed)) return
+  const name = appIconFile(chosenAppIcon(), 'png')
+  const image = nativeImage.createFromPath(app.isPackaged ? path.join(process.resourcesPath, 'dock', name) : path.join(directory, '../../build/dock', name))
+  if (!image.isEmpty()) app.dock.setIcon(image)
 }
 
 /**
@@ -1946,6 +1959,7 @@ else app.on('second-instance', (_event, argv) => {
 })
 
 if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
+  applyDockIcon()
   qaLog(`startup secondary-test=${secondaryMonitorQa}; hidden=${hiddenTestInstance}; displays=${JSON.stringify(screen.getAllDisplays().map(display => ({ id: display.id, primary: display.id === screen.getPrimaryDisplay().id, workArea: display.workArea, scaleFactor: display.scaleFactor })))}`)
   // A test instance never opens on the user's only screen. With one display it
   // does not start; `--syllable-hidden-test` runs it without any window instead.
@@ -2295,13 +2309,18 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   })
   // "开机启动": a per-user login item for the installed build only (a dev
   // build would register Electron itself).
-  const loginItem = () => app.isPackaged
+  // macOS: a launch agent, which can carry the argument (mac-login-item.ts); an agent of a copy elsewhere is taken over.
+  const macLoginItem = process.platform === 'darwin' && app.isPackaged
+    ? new MacLoginItem(path.join(app.getPath('home'), 'Library', 'LaunchAgents'), process.execPath, LOGIN_ITEM_ARGS) : null
+  if (macLoginItem && !hiddenTestInstance) { try { macLoginItem.refresh() } catch (error) { console.error('Login item refresh failed:', error) } }
+  const loginItem = () => macLoginItem ? { supported: true, enabled: macLoginItem.enabled() } : app.isPackaged && process.platform !== 'darwin'
     ? { supported: true, enabled: app.getLoginItemSettings({ path: process.execPath, args: LOGIN_ITEM_ARGS }).openAtLogin }
     : { supported: false, enabled: false }
   ipcMain.handle('app:login-item', event => event.sender === mainWindow?.webContents ? loginItem() : { supported: false, enabled: false })
   ipcMain.handle('app:set-login-item', (event, enabled: unknown) => {
     if (event.sender !== mainWindow?.webContents || !app.isPackaged) return { supported: false, enabled: false }
-    app.setLoginItemSettings({ openAtLogin: enabled === true, path: process.execPath, args: LOGIN_ITEM_ARGS })
+    if (macLoginItem) macLoginItem.set(enabled === true)
+    else app.setLoginItemSettings({ openAtLogin: enabled === true, path: process.execPath, args: LOGIN_ITEM_ARGS })
     qaLog(`login item: ${enabled === true}`)
     return loginItem()
   })
@@ -2336,6 +2355,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     chosenIcon = icon
     void writeAppIcon(appIconStateFile(), icon)
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setIcon(appIcon())
+    applyDockIcon(true)
     // The macOS menu bar shows the mark in one colour whichever colouring is chosen.
     if (tray && !tray.isDestroyed() && process.platform !== 'darwin') tray.setImage(appIconPath(process.platform === 'win32' ? 'ico' : 'png'))
     qaLog(`app icon: ${icon}`)

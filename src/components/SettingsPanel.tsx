@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { keyNames } from '../lib/platform'
 import { Check, ClipboardPaste, ExternalLink, FileUp, Link2, LockKeyhole, Maximize2, Move, RefreshCw, RotateCcw, Search, X } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { displayLyricsOffset, listenedLyricsOffset } from '../lib/listened-offset'
@@ -277,9 +278,9 @@ export const SettingsPanel = memo(function SettingsPanel({ onCollapse }: { onCol
         </section>
         <section>
           <label className="setting-label">{t('快捷键')}</label>
-          <div className="hotkey-hint"><kbd>Ctrl</kbd><b>+</b><kbd>Alt</kbd><b>+</b><kbd>L</kbd><span>{t('显示 / 隐藏')}</span></div>
-          <div className="hotkey-hint"><kbd>Ctrl</kbd><b>+</b><kbd>Alt</kbd><b>+</b><kbd>M</kbd><span>{t('锁定 / 解锁')}</span></div>
-          <div className="hotkey-hint"><kbd>Ctrl</kbd><b>+</b><kbd>Alt</kbd><b>+</b><kbd>U</kbd><span>{t('解锁并显示控制栏')}</span></div>
+          <div className="hotkey-hint"><kbd>{keyNames('Ctrl')}</kbd><b>+</b><kbd>{keyNames('Alt')}</kbd><b>+</b><kbd>L</kbd><span>{t('显示 / 隐藏')}</span></div>
+          <div className="hotkey-hint"><kbd>{keyNames('Ctrl')}</kbd><b>+</b><kbd>{keyNames('Alt')}</kbd><b>+</b><kbd>M</kbd><span>{t('锁定 / 解锁')}</span></div>
+          <div className="hotkey-hint"><kbd>{keyNames('Ctrl')}</kbd><b>+</b><kbd>{keyNames('Alt')}</kbd><b>+</b><kbd>U</kbd><span>{t('解锁并显示控制栏')}</span></div>
         </section>
       </>}
       {tab === 'connect' && <section>

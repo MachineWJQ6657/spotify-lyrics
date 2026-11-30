@@ -75,6 +75,10 @@ describe('how the song on now is being played', () => {
     // The time is remembered while the crossfade is off; off is off.
     expect(conditionsKey({ enteredAtEnd: false, local: true }, { trimMs: 7000, on: false })).toBe('f0p')
     expect(conditionsKey({ enteredAtEnd: true, local: true }, { trimMs: 0, on: null })).toBe('f0e')
+    // On a Mac the Spotify app's keys are the Mac's own; the Web API's key is the same everywhere.
+    expect(conditionsKey({ enteredAtEnd: true, local: true }, { trimMs: 7000, on: true }, true)).toBe('mf7e')
+    expect(conditionsKey({ enteredAtEnd: false, local: true }, { trimMs: 7000, on: false }, true)).toBe('mf0p')
+    expect(conditionsKey({ enteredAtEnd: false, local: false }, { trimMs: 7000, on: true }, true)).toBe('w')
     expect(conditionsKey({ enteredAtEnd: true, local: false }, { trimMs: 7000, on: true })).toBe('w')
     expect(conditionsKey(null, { trimMs: 7000, on: true })).toBe('w')
   })

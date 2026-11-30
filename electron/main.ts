@@ -59,7 +59,9 @@ const spotify = new SpotifyService()
 const acousticClock = new AcousticClock()
 const audioSyncRoots = [path.join(process.resourcesPath, 'audio-sync'),
   path.resolve(app.getAppPath(), '.tools/audio-sync'), path.resolve(app.getAppPath(), '../../../../.tools/audio-sync'),
-  path.resolve(app.getAppPath(), '../../../../../.tools/audio-sync')]
+  path.resolve(app.getAppPath(), '../../../../../.tools/audio-sync'),
+  // macOS: an installed app is replaced as a whole by an update, so the runtime and the model live in the profile.
+  ...(process.platform === 'darwin' ? [path.join(app.getPath('userData'), 'audio-sync')] : [])]
 const vocalSync = new VocalSync(new LocalAsr(path.join(app.getPath('userData'), 'local-asr.json'),
   path.join(app.getPath('temp'), 'syllable-local-asr'), audioSyncRoots))
 const localCtc = new LocalCtc({ roots: audioSyncRoots, runnerPath: app.isPackaged
@@ -865,6 +867,10 @@ function createWindows() {
       callback({}); return
     }
     audioCaptureGrantUntil = 0
+    // macOS: the sound of the system comes through a tap of its own (macOS 14.2 and later), which asks for the
+    // "System Audio Recording" permission only. Naming a screen as the picture would ask for Screen Recording as
+    // well, so the picture, which the page drops at once, is this window's own frame.
+    if (process.platform === 'darwin') { callback(request.frame ? { video: request.frame, audio: 'loopback' } : {}); return }
     if (captureScreenSource) { callback({ video: captureScreenSource, audio: 'loopback' }); return }
     void desktopCapturer.getSources({ types: ['screen'], thumbnailSize: { width: 0, height: 0 } })
       .then(sources => {

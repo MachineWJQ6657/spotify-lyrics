@@ -1,4 +1,5 @@
 import { fadeMemory, fadeTrimOfDrop } from './fade-trim'
+import { onMac } from './platform'
 
 /**
  * How the song on now is being played, as far as it matters for lyric timing.
@@ -87,15 +88,20 @@ export function playState(): PlayState | null {
   return play && { trackId: play.trackId, serial: play.serial, enteredAtEnd: play.enteredAtEnd, local: play.local, fadeChangedAt: play.fadeChangedAt }
 }
 
+
 /**
  * The conditions of a play as a short key: "f7e" is a 7 s crossfade and a song
  * the previous one ran into, "f0p" no crossfade and a picked song, "w" playback
  * followed through the Web API (no crossfade is seen there).
+ *
+ * On a Mac the keys of the Spotify app begin with "m" ("mf0p"): the position comes from another source there and
+ * the sound takes another way out, so its distance from the audio is not known to be the one measured on Windows.
+ * A library brought over from the other system is therefore heard again once, and each system keeps its own result.
  */
-export function conditionsKey(state: Pick<PlayState, 'enteredAtEnd' | 'local'> | null, fade = fadeMemory()): string {
+export function conditionsKey(state: Pick<PlayState, 'enteredAtEnd' | 'local'> | null, fade = fadeMemory(), mac = onMac()): string {
   if (!state?.local) return 'w'
   const seconds = fade.on === true ? Math.round(fade.trimMs / 1000) : 0
-  return `f${seconds}${state.enteredAtEnd ? 'e' : 'p'}`
+  return `${mac ? 'm' : ''}f${seconds}${state.enteredAtEnd ? 'e' : 'p'}`
 }
 
 /** Called when a play begins, its beginning becomes known, or the crossfade setting changes in it. */

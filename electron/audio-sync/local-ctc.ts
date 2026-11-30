@@ -21,6 +21,11 @@ export interface LocalCtcStatus {
   message: string
 }
 export interface LocalCtcFiles { python: string; modelDirectory: string; runner: string }
+
+/** The Python of the runtime under a root: a virtual environment keeps it in `Scripts` on Windows and in `bin` elsewhere. */
+export function ctcPythonPath(root: string, platform: NodeJS.Platform = process.platform): string {
+  return platform === 'win32' ? path.join(root, 'ctc-runtime', 'Scripts', 'python.exe') : path.join(root, 'ctc-runtime', 'bin', 'python3')
+}
 interface Dependencies {
   discover(): Promise<LocalCtcFiles | null>
   spawn(executable: string, args: readonly string[], options: SpawnOptionsWithoutStdio): ChildProcessWithoutNullStreams
@@ -72,12 +77,13 @@ export class LocalCtc {
     if (!runner?.isFile() || runner.size < 100 || runner.size > 100_000) return null
     for (const root of this.options.roots.slice(0, 8)) {
       if (!path.isAbsolute(root)) continue
-      const python = path.join(root, 'ctc-runtime', 'Scripts', 'python.exe')
+      const python = ctcPythonPath(root)
       const modelDirectory = path.join(root, 'romajiasr-v1.0.0', 'unpacked')
+      // The size limits refuse odd files; outside Windows the environment's python3 is a link to a program that can be a small launcher.
       const files = await Promise.all([python, path.join(modelDirectory, 'model.onnx'),
         path.join(modelDirectory, 'model.with-logits.onnx'), path.join(modelDirectory, 'phoneme_vocab.json')]
         .map(file => stat(file).catch(() => null)))
-      if (files.every(file => file?.isFile()) && files[0]!.size > 100_000 && files[0]!.size < 100_000_000
+      if (files.every(file => file?.isFile()) && files[0]!.size > (process.platform === 'win32' ? 100_000 : 1_000) && files[0]!.size < 100_000_000
         && files[1]!.size === 189_312_907 && files[2]!.size === 189_312_978 && files[3]!.size < 16_384) {
         return { python, modelDirectory, runner: this.options.runnerPath }
       }

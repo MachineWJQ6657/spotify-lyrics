@@ -5,7 +5,7 @@ import { execFile, spawn as realSpawn, type ChildProcessWithoutNullStreams } fro
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
-import { LocalCtc, ROMAJI_CTC_MODEL_SHA256, ROMAJI_CTC_ORIGINAL_SHA256, ROMAJI_CTC_VOCAB_SHA256 } from './local-ctc'
+import { ctcPythonPath, LocalCtc, ROMAJI_CTC_MODEL_SHA256, ROMAJI_CTC_ORIGINAL_SHA256, ROMAJI_CTC_VOCAB_SHA256 } from './local-ctc'
 
 const vocabulary = Array.from({ length: 161 }, (_, id) => id === 0 ? '<blank>' : id === 1 ? 'a' : `unused-${id}`)
 const files = { python: 'C:\\local\\python.exe', modelDirectory: 'C:\\local\\model', runner: 'C:\\app\\runner.py' }
@@ -316,3 +316,10 @@ it.runIf(Boolean(process.env.SYLLABLE_CTC_SMOKE_WAV))('smokes the real optional 
       clockApplied: false }))
   } finally { await engine.close() }
 }, 60_000)
+
+describe('where the runtime keeps its Python', () => {
+  it('is Scripts\\python.exe on Windows and bin/python3 elsewhere', () => {
+    expect(ctcPythonPath('C:\\tools', 'win32')).toBe(path.join('C:\\tools', 'ctc-runtime', 'Scripts', 'python.exe'))
+    expect(ctcPythonPath('/tools', 'darwin')).toBe(path.join('/tools', 'ctc-runtime', 'bin', 'python3'))
+  })
+})

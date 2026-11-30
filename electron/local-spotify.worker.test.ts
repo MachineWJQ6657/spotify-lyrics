@@ -13,6 +13,23 @@ vi.mock('node:worker_threads', async () => {
     terminate() { return Promise.resolve(0) }
   } }
 })
+// libspotifyctl is an optional dependency that installs only on Windows. The Worker body under
+// test never loads it: the fixture below hands it stand-ins. Where the package is absent, its
+// path lookup gets a stand-in too, so the body is still generated; where it is installed, the
+// real lookup runs.
+vi.mock('node:module', async importOriginal => {
+  const actual = await importOriginal<typeof import('node:module')>()
+  return { ...actual, createRequire: (from: string | URL) => {
+    const real = actual.createRequire(from)
+    const resolve = Object.assign((id: string, options?: { paths?: string[] }) => {
+      try { return real.resolve(id, options) } catch (error) {
+        if (id === 'libspotifyctl') return 'libspotifyctl-not-installed/index.js'
+        throw error
+      }
+    }, { paths: real.resolve.paths })
+    return Object.assign((id: string) => real(id), real, { resolve })
+  } }
+})
 afterEach(() => { vi.clearAllTimers(); vi.useRealTimers(); captured.sources.length = 0 })
 
 // Execute the ACTUAL generated Worker body with only native bindings replaced.

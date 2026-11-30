@@ -17,14 +17,28 @@ One rule for the whole port: **the Windows build must not change.** Every macOS 
 
 ## Step 0: make it install and start
 
-- `libspotifyctl` declares `"os": ["win32"]`, so `npm install` on macOS is expected to stop there *(check)*. Move it to
-  `optionalDependencies`, and confirm on Windows that the package still contains it (`asarUnpack` names it).
+Done on 2026-11-30 on an Apple Silicon Mac (Node 22, Electron 44.2.0). What was found:
+
+- `libspotifyctl` declares `"os": ["win32"]`, `"cpu": ["x64"]`, and `npm ci` on macOS stops there (`EBADPLATFORM`).
+  It is now in `optionalDependencies`: macOS skips it, and the lockfile changed in flags only (no version moved).
+  **Still to confirm on Windows:** `npm ci` installs it as before and the package contains it (`asarUnpack` names it).
+- This Electron version does not fetch its program at install. The first `electron` run does, or
+  `node node_modules/electron/install.js`.
 - `koffi` is only loaded inside the worker that `electron/local-spotify.ts` starts, and `LocalSpotifyService.start`
-  returns `false` when `process.platform !== 'win32'`. So the app should start on macOS as it is and follow playback
-  through the Spotify Web API once a client id is entered on the sources page *(check)*.
+  returns `false` when `process.platform !== 'win32'`. `npm run build` passes, and the build starts on macOS as it is:
+  as a test instance without windows (`--syllable-hidden-test`, its own profile) the main page, the overlay and the
+  overlay toolbar load, the main page shows the demo song, nothing is written to `error.log`, and `--syllable-quit`
+  ends it. Following playback through the Spotify Web API was not tried: it needs a client id *(check)*.
 - `electron/windows-tool-window.ts`, `electron/windows-window-region.ts` and the `hookWindowMessage` calls in
-  `electron/main.ts` already return early or are skipped off Windows.
-- Run `npx vitest run` once and list what fails: 36 test files mention `win32`, `.exe` or backslash paths.
+  `electron/main.ts` return early or are skipped off Windows (read, and seen in the test instance's log).
+- `npx tsc --noEmit -p .` passes. `npx vitest run`: 36 test files mention `win32`, `.exe` or backslash paths, and
+  all of them pass on macOS. The only failures were the four tests of `electron/local-spotify.worker.test.ts`:
+  `spawnWorker` looks up where `libspotifyctl` is installed before it writes the Worker body, and the package is not
+  there. The test now stands in for that lookup where the package is absent (the product code is unchanged):
+  1695 tests pass, 42 are skipped (the online and live ones, which are opt-in everywhere).
+- `scripts/qa/launch-test-instance.sh` and `quit-test-instance.sh` call `electron.exe` and `powershell.exe`. Until
+  they know macOS, start the test instance by hand: `node_modules/electron/dist/Electron.app/Contents/MacOS/Electron .`
+  with the same arguments. Whether a test instance without windows still shows in the Dock was not looked at *(check)*.
 
 ## What is tied to Windows
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCircle2, CircleHelp, Clock3, Download, ExternalLink, Globe, Keyboard, MousePointerClick, Power, Settings2, Wifi } from 'lucide-react'
+import { AppWindow, CheckCircle2, CircleHelp, Clock3, Download, ExternalLink, Globe, Keyboard, MousePointerClick, Power, Settings2, Wifi } from 'lucide-react'
 import { useAppStore } from '../store/useAppStore'
 import { hasKana, scriptPresentation } from '../lib/script'
 import { lyricDiagnosticContext } from '../lib/sync-diagnostics'
@@ -11,6 +11,8 @@ import { displayLyricsOffset, listenedLyricsOffset } from '../lib/listened-offse
 import { currentSessionCalibration } from '../lib/session-calibration'
 import { t, tc } from '../lib/i18n'
 import { fadeMemory } from '../lib/fade-trim'
+import { APP_ICONS, appIconOf, type AppIcon } from '../lib/app-icon'
+import { BrandMark } from './BrandMark'
 
 
 /** Measured delta > 0: the file runs ahead of the singing (shown too early). */
@@ -64,6 +66,7 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
   const originalLanguage = activeLyrics?.tracks.find(track => track.kind === 'original')?.language
   const trackNamePresentation = scriptPresentation(playback?.track?.name ?? '', trackContext, originalLanguage)
   const trackArtistPresentation = scriptPresentation(playback?.track?.artist ?? '', trackContext, originalLanguage)
+  const iconName = (icon: AppIcon) => icon === 'light' ? t('浅色') : icon === 'green' ? t('绿色') : t('深色')
   if (mode === 'settings') return <div className="content-page info-view">
     <div className="content-page-header"><p>{t('语言、字号、校准和悬浮窗外观在「显示与同步」面板里，点右上角的按钮打开。')}</p></div>
     <div className="status-grid">
@@ -74,6 +77,10 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
           <option value="zh">中文</option>{/* i18n-ignore */}
           <option value="en">English</option>
         </select></article>
+      <article><AppWindow /><div><strong>{t('应用图标')}</strong><span>{t('任务栏、托盘和窗口里的图标：{name}', { name: iconName(appIconOf(settings.appIcon)) })}</span></div>
+        <div className="icon-options" role="radiogroup" aria-label={t('应用图标')}>
+          {APP_ICONS.map(icon => <button key={icon} type="button" role="radio" aria-checked={appIconOf(settings.appIcon) === icon} aria-label={iconName(icon)} title={iconName(icon)} onClick={() => patchSettings({ appIcon: icon })}><BrandMark size={30} icon={icon} /></button>)}
+        </div></article>
       <article><Clock3 /><div><strong>{t('本曲时间校准')}</strong><span>{offsetMs > 0 ? '+' : ''}{offsetMs} ms · {clockMode}</span></div><button onClick={() => manual ? clearSessionCalibration() : activeLyrics ? setLyricsOffset(0) : patchSettings({ offsetMs: 0 })}>{manual ? t('撤销本次') : t('归零')}</button></article>
       {loginItem?.supported && <article><Power /><div><strong>{t('开机启动')}</strong><span>{loginItem.enabled ? t('登录 Windows 后自动在后台启动，只显示桌面歌词') : t('登录 Windows 后不自动启动')}</span></div><button onClick={() => void toggleLoginItem()}>{loginItem.enabled ? tc('关闭', 'toggle') : t('开启')}</button></article>}
       <article><Settings2 /><div><strong>{t('逐行编辑')}</strong><span>{t('搜索、改词与取当前时间')}</span></div><button onClick={openEditor}>{t('打开')}</button></article>

@@ -8,6 +8,11 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.5.1', date: '2026-11-29', items: [
+    '新图标：三行歌词错开，排成 Syllable 的 S；第一行唱过了，第二行正唱到一半，第三行还没到。原来的绿色圆盘加音符在任务栏里容易和 Spotify 的图标混。',
+    '图标有深色、浅色、绿色三种，在「设置」页的「应用图标」里选；任务栏、托盘和窗口里的图标一起换，下次启动时直接是选好的那一种。',
+    '快捷方式上的图标取自程序文件，是深色那一种。'
+  ] },
   { version: '0.5.0', date: '2026-11-29', items: [
     '新增沉浸歌词页（F11，或歌名右边的按钮）：主窗口铺满整个屏幕，背景是专辑封面，歌词居中放大，正在唱的一句向封面的颜色渐变，罗马音和假名用封面的颜色。适合放在副屏或电视上看。',
     '沉浸页里歌名和播放条浮在上下两边，动一下鼠标出现，停 2.5 秒后隐藏；空格、左右方向键、点歌词跳转、Ctrl+F 查找照常可用。Esc 或再按一次 F11 退出。',

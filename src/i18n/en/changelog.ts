@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.1': [
+    'A new icon: three lyric lines set as the S of Syllable. The first has been sung, the second is half sung, the third is still to come. The earlier green disc with a note was easily taken for the icon of Spotify in the taskbar.',
+    'The icon comes in dark, light and green; choose under "App icon" on the Settings page. The taskbar, the tray and the windows change together, and the next start comes up with the chosen one.',
+    'The icon on shortcuts is taken from the program file: the dark one.'
+  ],
   '0.5.0': [
     'New: the immersive lyric page (F11, or the button right of the song title). The main window fills the whole screen with the album cover behind it, the lyrics large and centred, the line being sung shading into the colour of the cover, romaji and kana in that colour. Made for a second screen or a television.',
     'On the immersive page the song title and the player bar lie over the top and bottom: they come when the pointer moves and go 2.5 seconds after it rests. Space, the arrow keys, clicking a line to play from it and Ctrl+F work as usual. Esc or F11 again leaves it.',

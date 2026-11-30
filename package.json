@@ -1,6 +1,6 @@
 {
   "name": "syllable",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "private": true,
   "description": "A multilingual floating lyrics companion for Spotify",
   "author": "Syllable Contributors",
@@ -58,6 +58,22 @@
       {
         "from": "build/icon.png",
         "to": "icon.png"
+      },
+      {
+        "from": "build/icon-light.ico",
+        "to": "icon-light.ico"
+      },
+      {
+        "from": "build/icon-light.png",
+        "to": "icon-light.png"
+      },
+      {
+        "from": "build/icon-green.ico",
+        "to": "icon-green.ico"
+      },
+      {
+        "from": "build/icon-green.png",
+        "to": "icon-green.png"
       },
       {
         "from": "scripts/audio-sync/romaji-ctc-runner.py",

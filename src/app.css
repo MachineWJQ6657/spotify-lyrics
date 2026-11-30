@@ -822,6 +822,12 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .status-grid .language-select { height: 32px; padding: 0 10px; border: 1px solid var(--sy-stroke); border-radius: 999px; background: var(--sy-surface-2); color: var(--sy-text); font-size: 12px; outline: 0; }
 .status-grid .language-select:hover, .status-grid .language-select:focus-visible { border-color: var(--sy-stroke-strong); }
 .status-grid .language-select option { background: #1b1d1c; color: #f2f4f3; }
+/* The choice of the app's icon: the three colourings as pictures, the chosen one ringed. */
+.status-grid .icon-options { display: flex; gap: 6px; }
+.status-grid .icon-options button { display: grid; place-items: center; width: 42px; height: 42px; padding: 0; border-radius: 12px; background: transparent; }
+.status-grid .icon-options button:hover { background: var(--sy-surface-2); }
+.status-grid .icon-options button[aria-checked="true"] { background: var(--sy-surface-2); box-shadow: inset 0 0 0 2px var(--sy-accent); }
+.status-grid .icon-options svg { display: block; }
 
 /* A narrow lyric column (small window with the panel open) gives the indent under the title back to the lines. */
 @container main (max-width: 540px) {

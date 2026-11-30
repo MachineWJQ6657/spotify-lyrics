@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client'
 import './styles.css'
 import { useAppStore } from './store/useAppStore'
 import { resolveLanguage, setLanguage, t } from './lib/i18n'
+import { appIconOf } from './lib/app-icon'
 
 const isOverlay = window.location.hash === '#/overlay'
 const isOverlayControls = window.location.hash === '#/overlay-controls'
@@ -31,6 +32,11 @@ function Localized({ children }: { children: React.ReactNode }) {
     // The main process words the tray menu and its own messages.
     if (!isOverlay && !isOverlayControls) void window.syllable.app?.setLanguage?.(language)
   }, [language])
+  // The main process shows the chosen icon in the taskbar and the tray.
+  const appIcon = appIconOf(useAppStore(state => state.settings.appIcon))
+  useEffect(() => {
+    if (!isOverlay && !isOverlayControls) void window.syllable.app?.setIcon?.(appIcon)
+  }, [appIcon])
   return <React.Fragment key={language}>{children}</React.Fragment>
 }
 

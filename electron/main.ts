@@ -28,6 +28,8 @@ import { OverlayLayoutGate } from './overlay-layout'
 import { isOverOverlayRegion } from './overlay-hover'
 import { searchSongs } from './song-search'
 import { setLanguage, t } from '../src/lib/i18n'
+import { appIconFile, appIconOf, type AppIcon } from '../src/lib/app-icon'
+import { readAppIcon, writeAppIcon } from './app-icon-state'
 import { advanceHoverIntent, HOVER_OUTSIDE, HOVER_REST_MS, type HoverIntent } from './overlay-hover-intent'
 import { AcousticClock, type AcousticObservation } from './audio-sync/acoustic-clock'
 import { LocalAsr } from './audio-sync/local-asr'
@@ -218,9 +220,21 @@ function controlsRendererUrl() {
   return rendererUrl('#/overlay-controls')
 }
 
+// The colouring of the icon the user chose (settings.appIcon), read from a file of the main process before the
+// first window and the tray are made (app-icon-state.ts).
+let chosenIcon: AppIcon | null = null
+const appIconStateFile = () => path.join(app.getPath('userData'), 'app-icon.json')
+function chosenAppIcon() {
+  chosenIcon ??= readAppIcon(appIconStateFile())
+  return chosenIcon
+}
+function appIconPath(extension: 'ico' | 'png') {
+  const name = appIconFile(chosenAppIcon(), extension)
+  return app.isPackaged ? path.join(process.resourcesPath, name) : path.join(directory, '../../build', name)
+}
+
 function appIcon() {
-  const iconPath = app.isPackaged ? path.join(process.resourcesPath, 'icon.ico') : path.join(directory, '../../build/icon.ico')
-  return nativeImage.createFromPath(iconPath)
+  return nativeImage.createFromPath(appIconPath('ico'))
 }
 
 function defaultOverlayBounds(width = 820, height = 220, display = secondaryMonitorQa ? secondaryDisplay() : screen.getPrimaryDisplay()): StoredWindowBounds {
@@ -1600,8 +1614,7 @@ function createTray() {
   // Give Windows the multi-resolution ICO directly (16/20/24/32/... px).
   // NativeImage's SVG fallback could be empty; a fixed 16px resize also blurred
   // the notification icon on higher-DPI taskbars.
-  const iconName = process.platform === 'win32' ? 'icon.ico' : 'icon.png'
-  const iconPath = app.isPackaged ? path.join(process.resourcesPath, iconName) : path.join(directory, '../../build', iconName)
+  const iconPath = appIconPath(process.platform === 'win32' ? 'ico' : 'png')
   try { tray = new Tray(iconPath) }
   catch (error) { tray = null; console.error('Syllable tray creation failed:', error); return false }
   trayTooltip = trayTooltipText(lastPlayback?.track)
@@ -2223,6 +2236,18 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   // refuses while the window is not focused; this does not.
   // The main window tells which language its interface is in; the tray menu and
   // the messages worded here (errors shown in the window) follow it.
+  // The main window tells which colouring of the icon is chosen; the taskbar button and the tray change at once.
+  ipcMain.handle('app:set-icon', (event, value: unknown) => {
+    if (event.sender !== mainWindow?.webContents) return false
+    const icon = appIconOf(value)
+    if (icon === chosenAppIcon()) return true
+    chosenIcon = icon
+    void writeAppIcon(appIconStateFile(), icon)
+    if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setIcon(appIcon())
+    if (tray && !tray.isDestroyed()) tray.setImage(appIconPath(process.platform === 'win32' ? 'ico' : 'png'))
+    qaLog(`app icon: ${icon}`)
+    return true
+  })
   ipcMain.handle('app:set-language', (event, language: unknown) => {
     if (event.sender !== mainWindow?.webContents) return false
     setLanguage(language === 'en' ? 'en' : 'zh')

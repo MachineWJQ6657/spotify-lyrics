@@ -110,7 +110,8 @@ contextBridge.exposeInMainWorld('syllable', {
     recentErrors: () => ipcRenderer.invoke('app:recent-errors'),
     revealErrorLog: () => ipcRenderer.invoke('app:reveal-error-log'),
     copyText: (text: string) => ipcRenderer.invoke('app:copy-text', text),
-    setLanguage: (language: string) => ipcRenderer.invoke('app:set-language', language)
+    setLanguage: (language: string) => ipcRenderer.invoke('app:set-language', language),
+    setIcon: (icon: string) => ipcRenderer.invoke('app:set-icon', icon)
   },
   meta: { redirectUri: 'http://127.0.0.1:43821/callback' }
 })

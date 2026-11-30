@@ -169,6 +169,8 @@ export interface LyricsCandidate {
 export interface AppSettings {
   /** Interface language: follow the system (default), Chinese or English. */
   language?: 'auto' | 'zh' | 'en'
+  /** Which colouring of the app's icon is shown in the taskbar, the tray and the windows: the dark tile unless chosen otherwise. */
+  appIcon?: 'dark' | 'light' | 'green'
   /** Remember the one-time system-output capture opt-in across tracks and launches. */
   automaticAudioSync?: boolean
   /** Diagnostic CTC backend never publishes a playback/lyric clock anchor. */

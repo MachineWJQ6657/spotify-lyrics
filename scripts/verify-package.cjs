@@ -117,6 +117,8 @@ const checks = {
   listenCarriedLines: main.includes('carriedLines') && main.includes('dropCarried') && main.includes('CARRY_MAX_SONGS') && renderer.includes('function carryKeyOf('),
   // 0.5.0: the immersive lyric page (the main window full screen, chrome that comes with the pointer, the cover's colour on the line being sung).
   immersivePage: main.includes('window:fullscreen') && renderer.includes('chrome-hidden') && /\.app-shell\.immersive\s*\{[^}]*grid-template-rows/.test(rendererCss) && rendererCss.includes('--sy-cover') && renderer.includes('沉浸模式'),
+  // 0.5.1: the new icon in three colourings, chosen on the settings page and kept by the main process.
+  appIconChoice: ['icon.ico', 'icon.png', 'icon-light.ico', 'icon-light.png', 'icon-green.ico', 'icon-green.png'].every(name => fs.existsSync(path.join(directory, 'resources', name))) && main.includes('app:set-icon') && main.includes('app-icon.json') && renderer.includes('icon-options') && renderer.includes('应用图标'),
   railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),

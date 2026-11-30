@@ -79,6 +79,9 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .window-controls button { width: 46px; display: grid; place-items: center; border: 0; background: transparent; color: var(--sy-text-2); transition: background-color 90ms linear, color 90ms linear; }
 .window-controls button:hover { background: var(--sy-surface-2); color: var(--sy-text); }
 .window-controls .window-close:hover { background: #e81123; color: #fff; }
+/* macOS: the system's three buttons are at the left of the title bar, so the brand starts after them and the drawn buttons are not shown. */
+.platform-darwin .window-controls { display: none; }
+.platform-darwin .brand { padding-left: 84px; }
 
 /* ---------- Layout ----------
    A rail of icons, the page, and the display panel when it is asked for. */

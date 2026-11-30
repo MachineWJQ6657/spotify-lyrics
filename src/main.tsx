@@ -8,6 +8,8 @@ import { appIconOf } from './lib/app-icon'
 const isOverlay = window.location.hash === '#/overlay'
 const isOverlayControls = window.location.hash === '#/overlay-controls'
 const root = ReactDOM.createRoot(document.getElementById('root')!)
+// macOS keeps the system's window buttons in the title bar (src/app.css).
+if (navigator.platform.startsWith('Mac')) document.documentElement.classList.add('platform-darwin')
 
 // Each BrowserWindow has its own JavaScript realm even when Chromium reuses the
 // renderer process. Loading the complete editor and library UI in the two tiny

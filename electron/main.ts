@@ -16,6 +16,7 @@ import { createErrorLog, recentErrorEntries } from './error-log'
 import { CoverStore } from './cover-store'
 import { accentFromPixels } from './cover-accent'
 import { trayTooltipText } from './tray-tooltip'
+import { MAC_TRAY_POINTS, macTrayBitmap } from './mac-tray-icon'
 import { createMainWindowStateWriter, fitWindowToWorkArea, readMainWindowState } from './main-window-state'
 import { PlaybackRequestGate } from './playback-request-gate'
 import { PlaybackRefreshGate } from './playback-refresh-gate'
@@ -235,6 +236,16 @@ function appIconPath(extension: 'ico' | 'png') {
 
 function appIcon() {
   return nativeImage.createFromPath(appIconPath('ico'))
+}
+
+/**
+ * macOS: the desktop lyrics and their toolbar are panels, the kind of window that may lie over an app in full
+ * screen, and they are on every desktop. The panel type spares the change of the whole app's kind that
+ * setVisibleOnAllWorkspaces would otherwise make (it hides the Dock icon and the windows for a moment).
+ */
+const MAC_FLOATING_WINDOW = process.platform === 'darwin' ? { type: 'panel' } : {}
+function floatOnEveryDesktop(window: BrowserWindow) {
+  if (process.platform === 'darwin') window.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true })
 }
 
 function defaultOverlayBounds(width = 820, height = 220, display = secondaryMonitorQa ? secondaryDisplay() : screen.getPrimaryDisplay()): StoredWindowBounds {
@@ -793,8 +804,12 @@ function createWindows() {
       x: Math.round(testArea.x + (testArea.width - mainWidth) / 2),
       y: Math.round(testArea.y + (testArea.height - mainHeight) / 2)
     } : {}),
-    minWidth: 1024, minHeight: 680, frame: false,
-    backgroundColor: '#000000', titleBarStyle: 'hidden', icon: appIcon(),
+    minWidth: 1024, minHeight: 680,
+    // macOS keeps its own three buttons, set into the page's title bar at the left; the page draws none there.
+    ...(process.platform === 'darwin'
+      ? { titleBarStyle: 'hiddenInset' as const, trafficLightPosition: { x: 14, y: 12 } }
+      : { frame: false, titleBarStyle: 'hidden' as const }),
+    backgroundColor: '#000000', icon: appIcon(),
     webPreferences: { preload: path.join(directory, '../preload/preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: !headlessAudioQa, offscreen: headlessAudioQa }
   })
   if (savedMain?.maximized && !startedAtLogin) mainWindow.maximize()
@@ -916,10 +931,11 @@ function createWindows() {
         const native = inspectWindowRegion(overlayWindow)
         checks.record('restored', Boolean(firstOverlayPresentation && overlayBoundsRestored && overlayNativeRestored))
         checks.record('visible', overlayWindow.isVisible())
-        checks.record('unclipped', native.ok && !native.hasCustomRegion && overlayShapeKey === '[]')
+        // The window region and the cloak are read from Windows; elsewhere the checks keep the part every system has.
+        checks.record('unclipped', process.platform === 'win32' ? native.ok && !native.hasCustomRegion && overlayShapeKey === '[]' : overlayShapeKey === '[]')
         checks.record('measured', overlayLayout.ready && overlayHitRegions.length > 0)
         checks.record('native-input', overlayMouseIgnored === overlayInputTransparent())
-        checks.record('uncloaked', native.cloaked === 0)
+        checks.record('uncloaked', process.platform === 'win32' ? native.cloaked === 0 : overlayWindow.isVisible())
         const display = screen.getDisplayMatching(bounds)
         if (secondaryMonitorQa && display.id === screen.getPrimaryDisplay().id) throw new Error('Startup QA must stay on secondary display')
         const sources = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: {
@@ -1008,7 +1024,8 @@ function createWindows() {
         sampleTransparentHover(resting)
         checks.record('hover', overlayControlsWindow.isVisible())
         const native = enforceWindowsToolWindow(overlayWindow)
-        checks.record('pass-through', overlayMouseIgnored && !overlayMovable && Boolean((native.after ?? 0) & 0x20))
+        // 0x20 is WS_EX_TRANSPARENT, a style of a Windows window.
+        checks.record('pass-through', overlayMouseIgnored && !overlayMovable && (process.platform !== 'win32' || Boolean((native.after ?? 0) & 0x20)))
         sampleTransparentHover({ x: initialBounds.x - 100, y: initialBounds.y - 100 })
         const toolbar = overlayControlsWindow.getBounds()
         sampleTransparentHover({ x: toolbar.x + 100, y: toolbar.y + 20 })
@@ -1020,6 +1037,7 @@ function createWindows() {
         await new Promise(resolve => setTimeout(resolve, 900))
         checks.record('recover', recovered && overlayWindow.isVisible() && overlayControlsWindow.isVisible() && overlayMovable && overlayMouseIgnored === overlayInputTransparent() && transparentHoverTimer !== null)
         const saved = await mainWindow.webContents.executeJavaScript(`JSON.parse(localStorage.getItem('syllable-preferences')).state.settings`)
+        qaLog(`unlock saved state: positionLocked=${saved.positionLocked}; clickThrough=${saved.clickThrough}; overlayVisible=${saved.overlayVisible}`)
         checks.record('state', saved.positionLocked === false && saved.clickThrough === false && saved.overlayVisible === true)
         checks.record('shortcut', globalShortcut.isRegistered('CommandOrControl+Alt+U'))
         checks.record('bounds', JSON.stringify(initialBounds) === JSON.stringify(overlayWindow.getBounds()))
@@ -1458,12 +1476,18 @@ function createWindows() {
   // Electron's default application menu carries accelerators (Ctrl+W close,
   // Ctrl+R reload, F11) that act on whichever window has focus, including the
   // lyrics and the control bar. Nothing here uses a menu bar.
-  Menu.setApplicationMenu(null)
+  // macOS has no copy, paste or quit keys without a menu that names them: it gets the app's own menu and the
+  // edit menu, and none of the default menu's other keys.
+  Menu.setApplicationMenu(process.platform === 'darwin' ? Menu.buildFromTemplate([
+    { label: app.name, submenu: [{ role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { role: 'editMenu' }
+  ]) : null)
   const initialOverlayBounds = defaultOverlayBounds()
   overlayWindow = new BrowserWindow({
     ...initialOverlayBounds,
     minWidth: 480, minHeight: 140,
     frame: false, transparent: true, backgroundColor: '#00000000', resizable: true, thickFrame: true, show: false, focusable: true, alwaysOnTop: true, skipTaskbar: true,
+    ...MAC_FLOATING_WINDOW,
     hasShadow: false, webPreferences: { preload: path.join(directory, '../preload/preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: true }
   })
   // The lyrics take keyboard focus when clicked or dragged, so Alt+F4 would
@@ -1493,6 +1517,7 @@ function createWindows() {
     return reloaded
   })
   overlayWindow.setAlwaysOnTop(true, 'screen-saver')
+  floatOnEveryDesktop(overlayWindow)
   bindRenderVisibility(overlayWindow)
   overlayWindow.setBackgroundColor('#00000000')
   bindToolWindowStyle(overlayWindow, 'overlay')
@@ -1570,9 +1595,11 @@ function createWindows() {
     ...overlayControlsTarget(overlayWindow.getBounds()),
     frame: false, transparent: true, backgroundColor: '#00000000', resizable: false, show: false,
     focusable: true, alwaysOnTop: true, skipTaskbar: true, hasShadow: false, roundedCorners: true,
+    ...MAC_FLOATING_WINDOW,
     webPreferences: { preload: path.join(directory, '../preload/preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: true }
   })
   overlayControlsWindow.setAlwaysOnTop(true, 'screen-saver')
+  floatOnEveryDesktop(overlayControlsWindow)
   // Same as the lyrics: Alt+F4 after clicking a button must not destroy the bar.
   overlayControlsWindow.on('close', event => { if (!quitting) event.preventDefault() })
   bindRenderVisibility(overlayControlsWindow)
@@ -1595,13 +1622,24 @@ function toggleOverlay() {
 }
 
 /** The tray menu in the interface language; set again when the language changes. */
+/** The shortcuts are registered as CommandOrControl+Alt+…: Command on macOS, Ctrl elsewhere. The tray menu names the same key. */
+const SHORTCUT_KEY = process.platform === 'darwin' ? 'Command' : 'Ctrl'
+
+/** macOS: the mark's three lines as a template picture, at one and two pixels a point (mac-tray-icon.ts). */
+function macTrayImage() {
+  const image = nativeImage.createFromBitmap(macTrayBitmap(MAC_TRAY_POINTS), { width: MAC_TRAY_POINTS, height: MAC_TRAY_POINTS, scaleFactor: 1 })
+  image.addRepresentation({ scaleFactor: 2, width: MAC_TRAY_POINTS * 2, height: MAC_TRAY_POINTS * 2, buffer: macTrayBitmap(MAC_TRAY_POINTS * 2) })
+  image.setTemplateImage(true)
+  return image
+}
+
 function applyTrayMenu() {
   if (!tray || tray.isDestroyed()) return
   tray.setContextMenu(Menu.buildFromTemplate([
-    { label: t('打开 Syllable'), accelerator: 'Ctrl+Alt+S', click: () => revealMainWindow('cursor') },
-    { label: t('显示 / 隐藏桌面歌词'), accelerator: 'Ctrl+Alt+L', click: toggleOverlay },
-    { label: t('锁定 / 解锁桌面歌词（锁定后点击穿透）'), accelerator: 'Ctrl+Alt+M', click: toggleOverlayLock },
-    { label: t('解锁并显示歌词控制栏'), accelerator: 'Ctrl+Alt+U', click: () => { void recoverOverlayControls() } },
+    { label: t('打开 Syllable'), accelerator: `${SHORTCUT_KEY}+Alt+S`, click: () => revealMainWindow('cursor') },
+    { label: t('显示 / 隐藏桌面歌词'), accelerator: `${SHORTCUT_KEY}+Alt+L`, click: toggleOverlay },
+    { label: t('锁定 / 解锁桌面歌词（锁定后点击穿透）'), accelerator: `${SHORTCUT_KEY}+Alt+M`, click: toggleOverlayLock },
+    { label: t('解锁并显示歌词控制栏'), accelerator: `${SHORTCUT_KEY}+Alt+U`, click: () => { void recoverOverlayControls() } },
     { label: t('播放 / 暂停'), click: () => { void executePlaybackCommand(lastPlayback?.isPlaying ? 'pause' : 'play').catch(() => undefined) } },
     { type: 'separator' },
     { label: t('退出'), click: () => { quitting = true; app.quit() } }
@@ -1615,7 +1653,7 @@ function createTray() {
   // NativeImage's SVG fallback could be empty; a fixed 16px resize also blurred
   // the notification icon on higher-DPI taskbars.
   const iconPath = appIconPath(process.platform === 'win32' ? 'ico' : 'png')
-  try { tray = new Tray(iconPath) }
+  try { tray = new Tray(process.platform === 'darwin' ? macTrayImage() : iconPath) }
   catch (error) { tray = null; console.error('Syllable tray creation failed:', error); return false }
   trayTooltip = trayTooltipText(lastPlayback?.track)
   tray.setToolTip(trayTooltip)
@@ -2244,7 +2282,8 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     chosenIcon = icon
     void writeAppIcon(appIconStateFile(), icon)
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setIcon(appIcon())
-    if (tray && !tray.isDestroyed()) tray.setImage(appIconPath(process.platform === 'win32' ? 'ico' : 'png'))
+    // The macOS menu bar shows the mark in one colour whichever colouring is chosen.
+    if (tray && !tray.isDestroyed() && process.platform !== 'darwin') tray.setImage(appIconPath(process.platform === 'win32' ? 'ico' : 'png'))
     qaLog(`app icon: ${icon}`)
     return true
   })

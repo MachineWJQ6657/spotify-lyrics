@@ -138,6 +138,28 @@ The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTask
 - A transparent window is copied back from the GPU on every frame, so the overlay only uses stepped animations and no
   endless ones (`src/styles.css`). Whether that cost is the same on macOS is not known; do not relax it unmeasured.
 
+**Seen and built on 2026-11-30** (one display; test windows were shown on it with the user's leave):
+
+- The overlay and its toolbar come up on macOS as they are: transparent, on top, the three rows drawn with their
+  outline, the toolbar opening on a resting pointer.
+- The app's own acceptance views were run (`--syllable-qa-view=…` with `--syllable-qa-capture` and
+  `--syllable-qa-log`, each ends by itself and writes `qa acceptance: …`): `overlay-startup`, `overlay-unlock`,
+  `overlay-controls`, `reopen` and `overlay-drag-open-guard` pass on macOS.
+  - Three of their checks read things only a Windows window has (the window region, the cloak, the
+    `WS_EX_TRANSPARENT` style). Off Windows they now keep the part every system has; on Windows the expressions are
+    the same as before.
+  - They are not steady here: about one run in six fails one check, a different one each time (`state`, `bridge`,
+    `guarded`). In the one looked into, the settings had not reached the main window's storage 900 ms after the
+    unlock; the window is hidden during that view. A timing of the check, as far as seen, not a fault in the unlock.
+    `--disable-renderer-backgrounding --disable-backgrounding-occluded-windows` did not remove it (one in six).
+  - `overlay-click-through-physical` was not run: it moves the real pointer.
+- On macOS both windows are now panels (`type: 'panel'`) and are set on every desktop and over full-screen apps
+  (`setVisibleOnAllWorkspaces` with `visibleOnFullScreen` and `skipTransformProcessType`). The acceptance views pass
+  with it. That the lyrics really stay over an app in full screen and follow to another desktop was not seen: nothing
+  here can look at the screen *(check by eye)*.
+- Not looked at: resizing the lyrics by their edge (Electron documents transparent windows as not resizable), a drag
+  by hand, and what the overlay costs in frames.
+
 ### 3. Main window, menu bar, icon
 
 - The main window is frameless with its own title bar (`src/components/Titlebar.tsx`, buttons on the right). On macOS
@@ -155,6 +177,23 @@ The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTask
 - Shortcuts are registered as `Ctrl+Alt+…` (`globalShortcut` in main.ts); choose macOS equivalents.
 - Start at login: `app.setLoginItemSettings` works, but the Windows build tells a login start from a normal one by a
   command-line argument, which macOS login items do not carry *(find another signal)*.
+
+**Built on 2026-11-30:**
+
+- Title bar: on macOS the main window is made with `titleBarStyle: 'hiddenInset'` and the system's buttons at
+  (14, 12); the page gets the class `platform-darwin`, which hides the drawn buttons and starts the brand after the
+  system's (`src/app.css`). Measured in the page: content fills the whole window, the drawn buttons are gone, the
+  brand starts at 84 px. The system's buttons themselves were not seen *(check by eye)*.
+- Menu: `Menu.setApplicationMenu(null)` leaves macOS without the keys for copy, paste and quit, which it takes from
+  a menu. macOS now gets the app's menu (hide, quit) and the edit menu, and nothing else of the default menu.
+- Menu bar: the tray was given the coloured 256 px picture and took 272 points of the bar. It is now the mark's three
+  lines alone as a template picture, drawn in code at 18 and 36 pixels (`electron/mac-tray-icon.ts`), 34 points wide
+  with its padding. The tray menu names the shortcuts with Command, as they are registered.
+- Fonts were left alone. Without the Windows faces the chains end in `sans-serif`, which the system fills, and the
+  pages read well. `scripts/verify-package.cjs` and `scripts/verify-overlay-paint.cjs` look for the font chains as
+  text, so macOS faces should come as rules of their own under `platform-darwin`, not as edits of those chains.
+- Not done: the `.icns` and the Dock icon, start at login, the shortcuts shown in the interface's texts (they say
+  Ctrl), and the immersive page in macOS's own full screen.
 
 ### 4. Audio for listening calibration
 
@@ -190,8 +229,10 @@ calibration work without it.
 
 1. Step 0 (done), then the macOS playback source: lyrics following the song in the main window (built; its checks
    with a playing song are open, see part 1).
-2. The overlay: on top, on all desktops, click-through, resizing, the toolbar.
-3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login.
+2. The overlay: on top, on all desktops, click-through, resizing, the toolbar (the acceptance views pass; resizing
+   and the checks by eye are open, see part 2).
+3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login (title bar, menu and menu-bar item built; the rest
+   open, see part 3).
 4. A package that installs on another Mac.
 5. Listening calibration: audio capture, then the recognisers.
 

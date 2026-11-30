@@ -2,13 +2,13 @@
 
 [English](README.en.md) · 中文
 
-Syllable 是 Windows 上的 Spotify 桌面歌词客户端：打开 Spotify 桌面端播放歌曲，它自动找到同步歌词，在主窗口和一个置顶的透明悬浮窗里逐行显示，可以同时显示原文、中文翻译和日文罗马音。
+Syllable 是 Windows 和 macOS 上的 Spotify 桌面歌词客户端：打开 Spotify 桌面端播放歌曲，它自动找到同步歌词，在主窗口和一个置顶的透明悬浮窗里逐行显示，可以同时显示原文、中文翻译和日文罗马音。
 
 当前版本：0.5.1
 
 ## 功能
 
-- **即开即用**：直接读取 Windows 上 Spotify 桌面端的播放状态，不需要开发者账号；也可以选择连接 Spotify Web API。
+- **即开即用**：直接读取本机 Spotify 桌面端的播放状态，不需要开发者账号；也可以选择连接 Spotify Web API。
 - **自动匹配歌词**：同时查询 LRCLIB、网易云音乐和酷狗，按歌名、艺人、时长和歌词内容选出最合适的一份；可以在歌名旁的来源菜单里手动换源。
 - **多语言轨道**：原文、中文翻译、罗马音和假名（日文歌词用 Kuromoji 自动生成读音，并参考歌词源自带的罗马音校正；假名可以单独一行，也可以作为振假名标在汉字上方）可以同时显示，翻译会对齐到原文的每一行。
 - **桌面歌词**：透明、置顶、可拖动缩放的悬浮窗；锁定后鼠标点击穿透；可调字号、字重、每一行的颜色、描边、背景和对齐；可选显示下一句、暂停时自动隐藏。
@@ -21,7 +21,7 @@ Syllable 是 Windows 上的 Spotify 桌面歌词客户端：打开 Spotify 桌�
 
 ## 使用
 
-1. 打开 Spotify Windows 桌面端并播放一首歌。
+1. 打开 Spotify 桌面端并播放一首歌。
 2. 启动 Syllable，主窗口显示这首歌的歌词。
 3. 点歌名右边的调节按钮打开「显示与同步」面板，选择要显示的语言；用底部播放条右边的「桌面歌词」开关打开悬浮窗。
 4. 歌词不对时，点歌名右边的来源菜单换一个来源，或点铅笔按钮手动搜索和校时。
@@ -38,6 +38,16 @@ Syllable 是 Windows 上的 Spotify 桌面歌词客户端：打开 Spotify 桌�
 
 关闭主窗口后程序留在托盘，桌面歌词继续显示。
 
+### macOS
+
+- **安装**：打开 dmg，把 Syllable 拖进「应用程序」。Apple 芯片用 `arm64` 的包，Intel 用 `x64` 的包。需要 macOS 13 或更新的系统。
+- **第一次打开**：安装包没有 Apple 开发者签名。从网上下载的包第一次打开会被系统拦下，到「系统设置 → 隐私与安全性」里点「仍要打开」。
+- **权限**：第一次读取歌曲时，系统会问是否允许 Syllable 控制 Spotify，选允许。
+- **快捷键**：上表里的 `Ctrl` 换成 `⌘`，`Alt` 换成 `⌥`。
+- **菜单栏**：程序留在菜单栏（三条线的图标），不在托盘。
+- **自动更新**：GitHub 上发布新版本后，装在「应用程序」里的 Syllable 会自己下载，在不播放、主窗口关着的时候安装；也可以在设置页的「自动更新」里立即检查或安装。Windows 版暂时还要手动更新。
+- **听音自动校准**：需要先运行 `sh scripts/audio-sync/setup-mac.sh` 准备识别用的 Python 环境，并把识别模型放到它提示的位置。第一次校准时系统会问是否允许录制系统音频。
+
 ## 导入自己的歌词
 
 把 LRC 文件拖进主窗口，导入给正在播放的歌。文件名里的语言后缀决定它是哪条轨道：
@@ -53,14 +63,15 @@ song.en.lrc       英文翻译
 
 ## 从源码运行
 
-需要 Windows 10 / 11 和 Node.js 22。
+需要 Windows 10 / 11 或 macOS 13 以上，以及 Node.js 22。
 
 ```bash
 npm ci
 npm run dev        # 开发模式
 npm test           # 单元和集成测试
 npm run build      # 类型检查并构建
-npm run dist       # 打包 Windows 程序
+npm run dist       # 打包 Windows 程序（在 Windows 上）
+npm run dist:mac   # 打包 macOS 程序（在 macOS 上）
 ```
 
 ## 可选：Spotify Web API
@@ -76,7 +87,7 @@ npm run dist       # 打包 Windows 程序
 ## 项目结构
 
 ```text
-Spotify 桌面端（Windows 媒体会话）─┐
+Spotify 桌面端（本机）─────────────┐
 Spotify Web API（可选）────────────┴─> 播放状态 ─> 歌词时钟 ─┬─> 主窗口
 LRCLIB / 网易云音乐 / 酷狗 ─┐                                │
 本地 LRC / 编辑器 ──────────┴─> 歌词匹配与多语言对齐 ─────────┴─> 桌面歌词
@@ -84,7 +95,9 @@ LRCLIB / 网易云音乐 / 酷狗 ─┐                                │
 
 | 位置 | 内容 |
 |---|---|
-| `electron/local-spotify.ts` | 读取 Spotify 桌面端的播放状态并控制播放 |
+| `electron/local-spotify.ts` | Windows：通过媒体会话读取 Spotify 桌面端的播放状态并控制播放 |
+| `electron/local-spotify-mac.ts` | macOS：通过 AppleScript 做同样的事 |
+| `electron/app-updater.ts` | 从 GitHub 发布的版本自动更新（安装部分目前只有 macOS） |
 | `electron/lyrics-provider.ts` | 多歌词源查询、选择和翻译对齐 |
 | `electron/song-search.ts` | 「查歌词」页的歌曲搜索 |
 | `electron/audio-sync/` | 听音校准 |

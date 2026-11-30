@@ -192,8 +192,24 @@ The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTask
 - Fonts were left alone. Without the Windows faces the chains end in `sans-serif`, which the system fills, and the
   pages read well. `scripts/verify-package.cjs` and `scripts/verify-overlay-paint.cjs` look for the font chains as
   text, so macOS faces should come as rules of their own under `platform-darwin`, not as edits of those chains.
-- Not done: the Dock icon following the chosen colouring (the `.icns` itself is built, see part 5), start at login,
-  the shortcuts shown in the interface's texts (they say Ctrl), and the immersive page in macOS's own full screen.
+- Japanese lyrics (found by the user: the characters stood too close together). The faces of
+  `Syllable Japanese Grid` are named as Windows names them (`Yu Gothic Bold` and so on) and are not found on a Mac,
+  so the chain fell through to `monospace`, for which Chromium chose **PingFang SC**: a Chinese face, with Chinese
+  forms of the characters and fuller glyphs. macOS carries the same typeface as Windows under its own names
+  (`YuGothic Medium`, `YuGothic Bold`). `src/styles.css` now ends with two faces named `Syllable Japanese Grid Mac`
+  and a rule under `platform-darwin`. Seen through the engine's own report of the fonts used: `YuGo-Bold` for the
+  lyrics in the overlay and the main window. Latin words inside Japanese lines come from Hiragino Sans there.
+- Key names: on a Mac every text of the interface shows `⌘` for Ctrl and `⌥` for Alt (`keyNames` in
+  `src/lib/platform.ts`, applied to all translated texts in `t()` and to the few key names written outside it), and
+  Command is taken where a shortcut inside a window wanted Ctrl (`commandKeyHeld`: resizing the lyrics with the
+  wheel, playing from a found line). The global shortcuts were Command+Option already.
+- Start at login: a launch agent of the user (`electron/mac-login-item.ts`, one file in `~/Library/LaunchAgents`),
+  because only that carries `--syllable-autostart`; the system's own login items start an app as from Finder. A test
+  instance started through `launchctl bootstrap` with that argument ran and followed the song. The switch itself was
+  not turned on on this Mac (it changes the user's login items), and no login was gone through.
+- The Dock icon follows the chosen colouring while the app runs (`app.dock.setIcon`, pictures in `build/dock` drawn
+  by `generate-mac-icon.mjs`). Not seen in the Dock *(check by eye)*.
+- Not done: the immersive page in macOS's own full screen.
 
 ### 4. Audio for listening calibration
 
@@ -213,6 +229,30 @@ calibration work without it.
 - The recognisers and their models are outside the repository and are never uploaded. `local-ctc.ts` expects a Python
   environment with onnxruntime at `ctc-runtime/Scripts/python.exe` (on macOS: `bin/python3`); `local-asr.ts` expects
   a `whisper-cli` executable and a GGML model chosen by the user.
+
+**Built on 2026-11-30, as far as it goes without the model:**
+
+- The model and its Python are not on this Mac, and the repository does not say where the model came from: it has to
+  be copied from `.tools/audio-sync/romajiasr-v1.0.0` on the Windows machine. Until then the app does not listen on a
+  Mac (`phonemeStatus` answers "not available") and nothing asks for a permission.
+- Where the app looks on a Mac: `<profile>/audio-sync` as well (an installed app is replaced as a whole by an
+  update), with the runtime's Python at `ctc-runtime/bin/python3` (`ctcPythonPath`). `sh scripts/audio-sync/setup-mac.sh`
+  makes that environment (numpy and onnxruntime from PyPI) and says which model files are missing. Tried in a scratch
+  folder: onnxruntime 1.32 installs on Apple Silicon and the recogniser's script starts with it.
+- Capture: read in Electron's documentation for this version. From Electron 39 on, macOS 14.2 and later give the
+  system's sound through a tap of their own; it needs `NSAudioCaptureUsageDescription` (now with Syllable's own
+  text) and the "System Audio Recording" permission, and without the permission the audio track is there but ended,
+  with no error. The handler in `main.ts` answers with `audio: 'loopback'` and, as the picture, the window's own
+  frame instead of a screen, so that Screen Recording is not asked for as well.
+- **Not tried:** whether sound really arrives that way. The capture is only granted while a song plays, and Spotify
+  was paused when the probe ran *(check: play a song, start a test instance, call `audioSync.prepare('listen')` and
+  `getDisplayMedia` from the page, and look at the track's state and level)*. Whether the hardened runtime wants an
+  entitlement for it is part of the same check.
+- Results are kept apart by system: on a Mac the play conditions of the Spotify app begin with `m` (`mf0p`), so an
+  offset measured on Windows is heard again once on a Mac instead of being trusted (`conditionsKey`).
+- The clock, measured at last with songs playing (the installed app's own log, four windows of thirty answers): the
+  position Spotify reports stays within 1 ms of the app's clock at the median and 4 ms at most; one window with a
+  change of song in it showed 21 ms and 85 ms. The numbers of `advanceMacAnchor` were left as they are.
 
 ### 5. Packaging and tools
 
@@ -264,7 +304,39 @@ calibration work without it.
   ignores: the app would start at login as from Finder, main window and all. Not tried (it changes the user's login
   items).
 - The publication guard and `.gitignore` now also refuse `.dmg` and `.pkg` files.
-- The package is not published and CI does not build it.
+- Seen since, and settling one check above: the installed copy was replaced twice by a newer ad-hoc build at
+  the same place, and each time it followed the song within a second of starting. macOS 26.4 did not ask for the
+  Spotify permission again.
+
+**Automatic updates, built on 2026-11-30:**
+
+- An installed copy keeps itself up to date from the releases on GitHub: `electron/update-feed.ts` (addresses, the
+  release list), `electron/app-updater.ts` (ask, fetch, check; the same on every system) and
+  `electron/mac-update-install.ts` (make ready, replace). Windows has no installer part yet: `docs/windows-todo.md`.
+- Why not the system's way: Squirrel.Mac, which Electron's `autoUpdater` uses, refuses a copy without a Developer ID.
+  So the app replaces itself. The zip of a release is unpacked into `<profile>/updates/staged/<version>/` and
+  checked there (`codesign --verify --deep --strict`, the bundle identifier, the version the list named). A shell
+  script waits for the app to end, moves the old copy out, the new one in, and starts it again when asked; if the
+  new copy cannot be put in place, the old one is put back.
+- When it installs: on "重启并安装" in the settings, when the app quits, or by itself in a quiet moment (nothing
+  playing and the main window not open), coming back with `--syllable-autostart`. It asks the releases 20 seconds
+  after the start and every six hours.
+- The packages now include a zip per processor (`mac.target` in `package.json`); the dmg stays for the first
+  install. `verify-package-mac.cjs` has a check for the updater (22 checks by now).
+- Releases: `.github/workflows/release.yml` builds and checks the packages of both systems when the tag
+  `v<version>` is pushed and publishes them as one release. Run by hand it publishes nothing. No release has been
+  published yet, so the installed copy finds nothing to fetch ("no list published").
+- Rehearsed in the background on this Mac with a stand-in version 0.5.99 served from `127.0.0.1` to a test instance
+  (`--syllable-update-feed=`, honoured only together with `--syllable-hidden-test`): fetched, checked, replaced in
+  two seconds and running again as 0.5.99; installed on quit without coming back; and a package changed after
+  signing, with an honest list, refused ("its signature does not hold") with nothing kept.
+- A trap: inside Electron, Node's file functions take `app.asar` for a folder, and `fs.rm` on an app bundle fails
+  with `ENOTEMPTY`. The installer part removes folders with `/bin/rm`. The unit tests could not show this.
+- What the check does not give: without a Developer ID nothing proves who built a package. A copy is trusted
+  because GitHub served it over HTTPS for this repository, the same trust as a download by hand.
+- Not seen: the quiet-moment install by itself (a song was playing during the rehearsals; the same code ran from the
+  button), the Intel package updating, and an update from a real release.
+- The package is not published yet. CI runs the tests on macOS; the Release workflow builds the packages.
 
 ## Order of work
 
@@ -272,11 +344,12 @@ calibration work without it.
    with a playing song are open, see part 1).
 2. The overlay: on top, on all desktops, click-through, resizing, the toolbar (the acceptance views pass; resizing
    and the checks by eye are open, see part 2).
-3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login (title bar, menu and menu-bar item built; the rest
-   open, see part 3).
-4. A package that installs on another Mac (both packages are built, checked and run on this Mac; not tried on
-   another, see part 5).
-5. Listening calibration: audio capture, then the recognisers.
+3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login (built; the checks by eye and the immersive
+   page in full screen are open, see part 3).
+4. A package that installs on another Mac (both packages are built, checked and run on this Mac, and an installed
+   copy updates itself; not tried on another Mac and nothing is released yet, see part 5).
+5. Listening calibration: audio capture, then the recognisers (prepared; waits for the model from the Windows
+   machine and for one check of the capture with a song playing, see part 4).
 
 ## Rules of this repository that still hold
 

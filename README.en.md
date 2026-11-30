@@ -2,13 +2,13 @@
 
 English · [中文](README.md)
 
-Syllable is a desktop lyrics client for Spotify on Windows. Play a song in the Spotify desktop app and Syllable finds synced lyrics for it, showing them line by line in its main window and in a transparent, always-on-top overlay. The original, a Chinese translation and Japanese romaji can be shown together.
+Syllable is a desktop lyrics client for Spotify on Windows and macOS. Play a song in the Spotify desktop app and Syllable finds synced lyrics for it, showing them line by line in its main window and in a transparent, always-on-top overlay. The original, a Chinese translation and Japanese romaji can be shown together.
 
 Current version: 0.5.1
 
 ## Features
 
-- **Works out of the box**: reads the playback state of the Spotify desktop app on Windows directly, with no developer account. Connecting the Spotify Web API is optional.
+- **Works out of the box**: reads the playback state of the Spotify desktop app on this computer directly, with no developer account. Connecting the Spotify Web API is optional.
 - **Automatic lyric matching**: asks LRCLIB, NetEase Cloud Music and Kugou at once and picks the best match by title, artist, length and the words themselves. The source menu next to the song title switches sources by hand.
 - **Several lyric tracks**: original, Chinese translation, romaji and kana (readings for Japanese lyrics are generated with Kuromoji and corrected from the romaji that comes with the lyrics; kana goes in a row of its own or as furigana over the kanji) side by side, with the translation aligned to each line of the original.
 - **Desktop lyrics**: a transparent, always-on-top overlay you can drag and resize. When locked, clicks pass through it. Font size, weight, the colour of each row, outline, background and alignment are adjustable; it can preview the next line and hide while paused.
@@ -21,7 +21,7 @@ Current version: 0.5.1
 
 ## Usage
 
-1. Open the Spotify desktop app for Windows and play a song.
+1. Open the Spotify desktop app and play a song.
 2. Start Syllable. The main window shows the song's lyrics.
 3. Open the "Display and sync" panel with the sliders button right of the song title and pick the languages to show; the "Desktop lyrics" switch at the right of the player bar opens the overlay.
 4. If the lyrics are wrong, switch sources in the menu next to the song title, or click the pencil button to search and retime by hand.
@@ -38,6 +38,16 @@ Current version: 0.5.1
 
 Closing the main window keeps the app in the tray; desktop lyrics stay on screen.
 
+### macOS
+
+- **Installing**: open the dmg and drag Syllable into Applications. Use the `arm64` package on Apple Silicon and the `x64` package on Intel. macOS 13 or later is needed.
+- **First start**: the packages carry no Apple developer signature. A downloaded copy is stopped at its first start; allow it under System Settings → Privacy & Security → "Open Anyway".
+- **Permission**: the first time it reads a song, macOS asks whether Syllable may control Spotify. Allow it.
+- **Shortcuts**: read `⌘` for `Ctrl` and `⌥` for `Alt` in the table above.
+- **Menu bar**: the app stays in the menu bar (the icon with three lines), not in a tray.
+- **Automatic updates**: when a new version is released on GitHub, a copy in Applications fetches it and installs it while nothing is playing and the main window is closed; "Automatic updates" on the settings page checks or installs at once. The Windows version is still updated by hand.
+- **Automatic listening calibration**: first run `sh scripts/audio-sync/setup-mac.sh`, which prepares the Python environment of the recogniser, and put the recognition model where it says. At the first calibration macOS asks whether Syllable may record the system's audio.
+
 ## Importing your own lyrics
 
 Drop LRC files into the main window to import them for the song that is playing. The language suffix in the file name decides which track a file becomes:
@@ -53,14 +63,15 @@ The timestamps of the files need not match exactly; rows are aligned to the near
 
 ## Running from source
 
-Requires Windows 10 / 11 and Node.js 22.
+Requires Windows 10 / 11 or macOS 13 and later, and Node.js 22.
 
 ```bash
 npm ci
 npm run dev        # development mode
 npm test           # unit and integration tests
 npm run build      # type-check and build
-npm run dist       # package the Windows app
+npm run dist       # package the Windows app (on Windows)
+npm run dist:mac   # package the macOS app (on macOS)
 ```
 
 ## Optional: Spotify Web API
@@ -76,7 +87,7 @@ The PKCE flow is used; no Client Secret is needed or stored.
 ## Project layout
 
 ```text
-Spotify desktop app (Windows media session) ─┐
+Spotify desktop app (this computer) ─────────┐
 Spotify Web API (optional) ──────────────────┴─> playback state ─> lyric clock ─┬─> main window
 LRCLIB / NetEase Cloud Music / Kugou ─┐                                          │
 Local LRC files / editor ─────────────┴─> lyric matching and track alignment ────┴─> desktop lyrics
@@ -84,7 +95,9 @@ Local LRC files / editor ─────────────┴─> lyric ma
 
 | Path | Contents |
 |---|---|
-| `electron/local-spotify.ts` | Reads the Spotify desktop app's playback state and controls playback |
+| `electron/local-spotify.ts` | Windows: reads the Spotify desktop app's playback state through the media session and controls playback |
+| `electron/local-spotify-mac.ts` | macOS: the same through AppleScript |
+| `electron/app-updater.ts` | Automatic updates from the releases on GitHub (the installing part exists for macOS only so far) |
 | `electron/lyrics-provider.ts` | Lyric source queries, selection and translation alignment |
 | `electron/song-search.ts` | Song search for the "Find lyrics" page |
 | `electron/audio-sync/` | Listening calibration |

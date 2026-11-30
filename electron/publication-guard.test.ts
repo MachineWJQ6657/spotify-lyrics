@@ -10,7 +10,7 @@ const update = (localSha = sha('a'), remoteSha = sha('b')) => ({ localRef: 'refs
 
 describe('publication guard', () => {
   it('allows source, original icon assets, fixtures and the env template', () => {
-    expect(publicationArtifacts(['src/App.tsx', 'build/icon.ico', 'docs/diagram.png', 'electron/fixture.json', '.env.example'])).toEqual([])
+    expect(publicationArtifacts(['src/App.tsx', 'build/icon.ico', 'build/icon.icns', 'build/entitlements.mac.plist', 'docs/diagram.png', 'electron/fixture.json', '.env.example'])).toEqual([])
   })
   it.each([
     'release/current/Syllable.exe', 'old/Syllable-0.4.44-Setup.exe', 'Syllable-0.4.44.zip',
@@ -19,7 +19,7 @@ describe('publication guard', () => {
     'qa-0445.log', '.env', '.env.local', 'private.pfx', 'node_modules/electron/path.txt',
     'nested/release/package.json', 'nested/.qa-private/progress.json', 'weights/model.onnx',
     'model.gguf', 'weights.bin', 'recording.wav', 'portable.EXE ', 'nested\\.qa-profile\\settings.json',
-    'qa-odd\nname.log', 'private/.ENV.local'
+    'qa-odd\nname.log', 'private/.ENV.local', 'old/Syllable-0.5.1-mac-arm64.dmg', 'Syllable.pkg'
   ])('rejects tracked or force-added artifact %s', file => {
     expect(publicationArtifacts([file])).toEqual([file])
   })

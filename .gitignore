@@ -6,6 +6,8 @@ release/
 *.msi
 *.msix
 *.appx
+*.dmg
+*.pkg
 *.zip
 *.7z
 *.asar

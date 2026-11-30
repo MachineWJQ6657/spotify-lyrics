@@ -12,7 +12,7 @@ function publicationArtifacts(files) {
     // guard before being checked out on a Windows filesystem.
     const name = file.replace(/\\/g, '/').replace(/[ .]+$/, '')
     return /(?:^|\/)(?:release|out|dist|node_modules|\.tools|\.qa[^/]*|qa-[^/]*|checkpoints|user-test-[^/]*)\//i.test(name)
-      || /\.(?:exe|msi|msix|appx|zip|7z|asar|blockmap|nupkg|dmp|pem|key|pfx|onnx|gguf|ggml|safetensors|pt|pth|ckpt|tflite|bin|wav|mp3|flac|m4a|pcm)$/i.test(name)
+      || /\.(?:exe|msi|msix|appx|dmg|pkg|zip|7z|asar|blockmap|nupkg|dmp|pem|key|pfx|onnx|gguf|ggml|safetensors|pt|pth|ckpt|tflite|bin|wav|mp3|flac|m4a|pcm)$/i.test(name)
       || /(?:^|\/)qa-.*\.(?:png|log)$/is.test(name)
       || /(?:^|\/)\.env(?:\..+)?$/i.test(name) && !/(?:^|\/)\.env\.example$/i.test(name)
   })

@@ -13,6 +13,7 @@ import { t, tc } from '../lib/i18n'
 import { fadeMemory } from '../lib/fade-trim'
 import { APP_ICONS, appIconOf, type AppIcon } from '../lib/app-icon'
 import { BrandMark } from './BrandMark'
+import { updateStatusText, type AppUpdateState } from '../lib/app-update'
 
 
 /** Measured delta > 0: the file runs ahead of the singing (shown too early). */
@@ -29,6 +30,19 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
     void window.syllable.app?.loginItem().then(value => { if (current) setLoginItem(value) }).catch(() => undefined)
     return () => { current = false }
   }, [])
+  // Keeping the installed app up to date; the row is shown only where this copy can replace itself.
+  const [update, setUpdate] = useState<AppUpdateState | null>(null)
+  useEffect(() => {
+    let current = true
+    void window.syllable.app?.updateState?.().then(value => { if (current) setUpdate(value) }).catch(() => undefined)
+    const stop = window.syllable.app?.onUpdateState?.(value => { if (current) setUpdate(value) })
+    return () => { current = false; stop?.() }
+  }, [])
+  const updateBusy = update?.phase === 'checking' || update?.phase === 'downloading'
+  const updateAction = () => {
+    if (update?.phase === 'ready') void window.syllable.app?.installUpdate?.().catch(() => undefined)
+    else void window.syllable.app?.checkUpdate?.().then(setUpdate).catch(() => undefined)
+  }
   const [recentErrors, setRecentErrors] = useState<string[] | null>(null)
   useEffect(() => {
     if (mode !== 'help') return
@@ -83,6 +97,7 @@ export function InfoView({ mode, openEditor }: { mode: 'settings' | 'help'; open
         </div></article>
       <article><Clock3 /><div><strong>{t('本曲时间校准')}</strong><span>{offsetMs > 0 ? '+' : ''}{offsetMs} ms · {clockMode}</span></div><button onClick={() => manual ? clearSessionCalibration() : activeLyrics ? setLyricsOffset(0) : patchSettings({ offsetMs: 0 })}>{manual ? t('撤销本次') : t('归零')}</button></article>
       {loginItem?.supported && <article><Power /><div><strong>{t('开机启动')}</strong><span>{loginItem.enabled ? t('登录 Windows 后自动在后台启动，只显示桌面歌词') : t('登录 Windows 后不自动启动')}</span></div><button onClick={() => void toggleLoginItem()}>{loginItem.enabled ? tc('关闭', 'toggle') : t('开启')}</button></article>}
+      {update?.supported && <article><Download /><div><strong>{t('自动更新')}</strong><span title={update.phase === 'error' ? update.message : undefined}>{updateStatusText(update)}</span></div><button disabled={updateBusy} onClick={updateAction}>{update.phase === 'ready' ? t('重启并安装') : t('检查更新')}</button></article>}
       <article><Settings2 /><div><strong>{t('逐行编辑')}</strong><span>{t('搜索、改词与取当前时间')}</span></div><button onClick={openEditor}>{t('打开')}</button></article>
     </div>
     <AudioSyncPanel />

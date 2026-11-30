@@ -111,7 +111,16 @@ contextBridge.exposeInMainWorld('syllable', {
     revealErrorLog: () => ipcRenderer.invoke('app:reveal-error-log'),
     copyText: (text: string) => ipcRenderer.invoke('app:copy-text', text),
     setLanguage: (language: string) => ipcRenderer.invoke('app:set-language', language),
-    setIcon: (icon: string) => ipcRenderer.invoke('app:set-icon', icon)
+    setIcon: (icon: string) => ipcRenderer.invoke('app:set-icon', icon),
+    /** Keeping the installed app up to date (electron/app-updater.ts). */
+    updateState: () => ipcRenderer.invoke('app:update-state'),
+    checkUpdate: () => ipcRenderer.invoke('app:update-check'),
+    installUpdate: () => ipcRenderer.invoke('app:update-install'),
+    onUpdateState: (callback: (value: unknown) => void) => {
+      const handler = (_event: unknown, value: unknown) => callback(value)
+      ipcRenderer.on('app:update-state', handler)
+      return () => ipcRenderer.removeListener('app:update-state', handler)
+    }
   },
   meta: { redirectUri: 'http://127.0.0.1:43821/callback' }
 })

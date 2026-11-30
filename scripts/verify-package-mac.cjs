@@ -32,6 +32,7 @@ const packaged = JSON.parse(read('/package.json'))
 const topLevel = [...new Set(entries.map(entry => entry.split('/')[1]))].sort()
 const macSource = entries.filter(entry => /^\/out\/main\/chunks\/local-spotify-mac-.*\.js$/.test(entry)).map(read).join('\n')
 const main = read('/out/main/main.js')
+const chunk = name => entries.filter(entry => new RegExp(`^/out/main/chunks/${name}-[^/]*\\.js$`).test(entry)).map(read).join('\n')
 const executable = path.join(contents, 'MacOS', String(info.CFBundleExecutable))
 const signature = run('/usr/bin/codesign', ['--display', '--verbose=2', bundle]).text
 const entitlements = run('/usr/bin/codesign', ['--display', '--entitlements', '-', '--xml', bundle]).text
@@ -51,6 +52,9 @@ const checks = {
   macPlaybackSource: macSource.includes('osascript') && macSource.includes("Application('Spotify')")
     && main.includes('com.spotify.client.PlaybackStateChanged'),
   ctcRunner: fs.existsSync(path.join(resources, 'audio-sync', 'romaji-ctc-runner.py')),
+  // Keeping itself up to date: the part common to all systems, the macOS part, and the address of the releases.
+  updater: main.includes('app:update-install') && chunk('app-updater').includes('the package does not match the list')
+    && chunk('mac-update-install').includes('/usr/bin/codesign') && chunk('update-feed').includes('releases/latest/download'),
 
   identifier: info.CFBundleIdentifier === expected.build.appId,
   name: info.CFBundleName === expected.build.productName && fs.existsSync(executable),

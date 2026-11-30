@@ -1,4 +1,5 @@
 import type { AppSettings, LyricsCandidate, PlaybackSnapshot, TrackInfo } from './types'
+import type { AppUpdateState } from './lib/app-update'
 
 interface SyllableApi {
   audioSync: {
@@ -68,7 +69,7 @@ interface SyllableApi {
   /** Windows login item (installed build only). */
   /** Small covers kept for songs played on this computer, by song id (electron/cover-store.ts). */
   library?: { covers(trackIds: string[]): Promise<Record<string, string>> }
-  app?: { loginItem(): Promise<{ supported: boolean; enabled: boolean }>; setLoginItem(enabled: boolean): Promise<{ supported: boolean; enabled: boolean }>; setLanguage?(language: 'zh' | 'en'): Promise<boolean>; setIcon?(icon: 'dark' | 'light' | 'green'): Promise<boolean>; recentErrors?(): Promise<string[]>; revealErrorLog?(): Promise<boolean>; copyText?(text: string): Promise<boolean> }
+  app?: { loginItem(): Promise<{ supported: boolean; enabled: boolean }>; setLoginItem(enabled: boolean): Promise<{ supported: boolean; enabled: boolean }>; setLanguage?(language: 'zh' | 'en'): Promise<boolean>; setIcon?(icon: 'dark' | 'light' | 'green'): Promise<boolean>; recentErrors?(): Promise<string[]>; revealErrorLog?(): Promise<boolean>; copyText?(text: string): Promise<boolean>; updateState?(): Promise<AppUpdateState>; checkUpdate?(): Promise<AppUpdateState>; installUpdate?(): Promise<boolean>; onUpdateState?(callback: (state: AppUpdateState) => void): () => void }
   meta: { redirectUri: string }
 }
 

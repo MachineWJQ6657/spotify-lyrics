@@ -1,4 +1,4 @@
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron'
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeImage, net, powerMonitor, screen, shell, systemPreferences, Tray } from 'electron'
 import { OVERLAY_GRIP_PX, visibleOverlayPlacement } from './overlay-placement'
 import path from 'node:path'
 import { appendFile, readFile, writeFile } from 'node:fs/promises'
@@ -8,6 +8,7 @@ import { isLyricsSourceId, timedLyricsStats } from './lyrics-provider'
 import { fetchLyrics, lyricsThread, onLyricsWorkerReport, searchLyrics, stopLyricsWorker } from './lyrics-client'
 import { romanizeLines, kanaLines, readingLines, analyzeJapaneseLines } from './romanizer'
 import type { LocalPlaybackSource } from './local-playback'
+import type { AppUpdater, UpdateRelaunch, UpdateState } from './app-updater'
 import { WindowBoundsStore, type StoredWindowBounds } from './store'
 import { enforceWindowsToolWindow, type ToolWindowStyleResult } from './windows-tool-window'
 import { inspectWindowRegion } from './windows-window-region'
@@ -163,6 +164,16 @@ const headlessAudioQa = hiddenTestInstance || (process.argv.includes('--syllable
   && (qaView === 'audio-sync' || liveAudioQa || qaView === 'performance')
   && process.argv.some(value => value.startsWith('--user-data-dir=')))
 const qaLog = (message: string) => { if (qaLogPath) void appendFile(qaLogPath, `${new Date().toISOString()} ${message}\n`, 'utf8') }
+/**
+ * macOS, installed copy: the app keeps itself up to date from the releases on GitHub (app-updater.ts). A test
+ * instance without windows may be pointed at a folder address of its own instead, to rehearse an update.
+ */
+let updater: AppUpdater | null = null
+const updateFeedForQa = hiddenTestInstance ? process.argv.find(value => value.startsWith('--syllable-update-feed='))?.slice('--syllable-update-feed='.length) : undefined
+const UPDATE_FIRST_CHECK_MS = 20_000
+const UPDATE_CHECK_EVERY_MS = 6 * 60 * 60_000
+/** How often a version that is ready looks for a quiet moment to install itself. */
+const UPDATE_QUIET_LOOK_MS = 60_000
 onLyricsWorkerReport(message => { qaLog(message); console.warn(message) })
 // Main-process errors go to <userData>/error.log instead of Electron's modal
 // "A JavaScript error occurred" dialog: a timer that throws (for example on a
@@ -1888,6 +1899,42 @@ async function poll() {
   } finally { pollTimer = setTimeout(() => void poll(), nextPollMs) }
 }
 
+/** Starts installing the version that is ready and quits, so that the replacement can take place. */
+async function installUpdate(relaunch: UpdateRelaunch) {
+  if (!updater || !(await updater.install(relaunch))) return false
+  quitting = true
+  app.quit()
+  return true
+}
+
+async function startUpdater() {
+  const [{ AppUpdater }, { MacUpdateInstaller }] = await Promise.all([import('./app-updater'), import('./mac-update-install')])
+  updater = new AppUpdater({
+    currentVersion: app.getVersion(), platform: process.platform, arch: process.arch,
+    directory: path.join(app.getPath('userData'), 'updates'),
+    installer: new MacUpdateInstaller({
+      // The program file is …/Syllable.app/Contents/MacOS/Syllable.
+      bundlePath: path.resolve(process.execPath, '../../..'), bundleIdentifier: 'studio.syllable.desktop', pid: process.pid,
+      // A test instance comes back as the same test instance; the app itself comes back quietly when it was not asked to restart.
+      relaunchArguments: relaunch => hiddenTestInstance ? process.argv.slice(1) : relaunch === 'background' ? LOGIN_ITEM_ARGS : []
+    }),
+    // Electron's own fetch: it goes through the system's proxy settings, which Node's does not.
+    fetch: url => net.fetch(url, { cache: 'no-store' }),
+    feedBase: updateFeedForQa, log: qaLog
+  })
+  updater.onChange(state => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('app:update-state', state) })
+  const look = () => { void updater?.check() }
+  setTimeout(look, updateFeedForQa ? 1_500 : UPDATE_FIRST_CHECK_MS).unref()
+  setInterval(look, UPDATE_CHECK_EVERY_MS).unref()
+  // A version that is ready installs itself when nobody is using the app: nothing is playing and the main window
+  // is not open. It comes back in the background, as after a start at login.
+  setInterval(() => {
+    if (quitting || !updater?.readyVersion() || lastPlayback?.isPlaying) return
+    if (mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible() && !mainWindow.isMinimized()) return
+    void installUpdate('background')
+  }, updateFeedForQa ? 5_000 : UPDATE_QUIET_LOOK_MS).unref()
+}
+
 // `Syllable.exe --syllable-quit` asks a running instance to quit through the
 // normal before-quit flush (settings, overlay bounds, native media shutdown)
 // instead of being killed, e.g. before an update replaces its files.
@@ -2258,6 +2305,13 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     qaLog(`login item: ${enabled === true}`)
     return loginItem()
   })
+  // "自动更新": only an installed macOS copy replaces itself so far; elsewhere the page does not show the row.
+  const noUpdates = (): UpdateState => ({ supported: false, phase: 'idle', currentVersion: app.getVersion() })
+  ipcMain.handle('app:update-state', event => event.sender === mainWindow?.webContents && updater ? updater.state() : noUpdates())
+  ipcMain.handle('app:update-check', event => event.sender === mainWindow?.webContents && updater ? updater.check() : noUpdates())
+  // A test instance never comes to the front, not even after an update it was told to install.
+  ipcMain.handle('app:update-install', event => event.sender === mainWindow?.webContents ? installUpdate(hiddenTestInstance ? 'background' : 'foreground') : false)
+  if (process.platform === 'darwin' && app.isPackaged) void startUpdater().catch(error => console.error('Updater failed to start:', error))
   // Help page: the last few logged errors, and a way to find the file.
   const errorLogFile = () => path.join(app.getPath('userData'), 'error.log')
   ipcMain.handle('app:recent-errors', async event => {
@@ -2415,8 +2469,10 @@ app.on('before-quit', event => {
     closeNative.catch(error => console.error('Native media shutdown failed:', error)),
     closeCtc.catch(error => console.error('Local phoneme shutdown failed:', error)),
     closeLyrics
-  ]), budget]).finally(() => {
+  ]), budget]).finally(async () => {
     quitFlushed = true
+    // A newer version that is ready takes the installed one's place once this process has ended.
+    await updater?.install('none').catch(() => false)
     if (qaCapturePath) app.exit(typeof process.exitCode === 'number' ? process.exitCode : Number(process.exitCode) || 0)
     else app.quit()
   })

@@ -192,8 +192,8 @@ The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTask
 - Fonts were left alone. Without the Windows faces the chains end in `sans-serif`, which the system fills, and the
   pages read well. `scripts/verify-package.cjs` and `scripts/verify-overlay-paint.cjs` look for the font chains as
   text, so macOS faces should come as rules of their own under `platform-darwin`, not as edits of those chains.
-- Not done: the `.icns` and the Dock icon, start at login, the shortcuts shown in the interface's texts (they say
-  Ctrl), and the immersive page in macOS's own full screen.
+- Not done: the Dock icon following the chosen colouring (the `.icns` itself is built, see part 5), start at login,
+  the shortcuts shown in the interface's texts (they say Ctrl), and the immersive page in macOS's own full screen.
 
 ### 4. Audio for listening calibration
 
@@ -225,6 +225,47 @@ calibration work without it.
   PowerShell, and `scripts/verify-package.cjs` expects the `win-unpacked` layout. The idea carries over: an isolated
   test instance with its own profile and a debugging port, shown only on a secondary display or without a window.
 
+**Built on 2026-11-30:**
+
+- `npm run dist:mac` builds and writes `release/Syllable-<version>-mac-arm64.dmg` and `…-mac-x64.dmg` (about 150 MB
+  each; the app is about 350 MB, of which Electron's framework is 285 MB). `npm run dist` and everything outside the
+  `mac` section of `package.json` are as they were.
+- A `files` list in the `mac` section **replaces** the general one; it does not add to it. With only an exclusion
+  there, the first package held the whole project folder, test profiles included. The `mac` list therefore repeats
+  `out/**/*` and `package.json` before it excludes `koffi`, which only the Windows code loads.
+- `node scripts/verify-package-mac.cjs [<…>/Syllable.app]` (19 checks) reads a package without starting it: the
+  archive holds `out`, `package.json` and `node_modules` and nothing else, no Windows native module, the macOS
+  playback source, the bundle's description of itself, the signature and its entitlements. Both packages pass, and
+  so does the app inside the dmg.
+- The icon: `node scripts/generate-mac-icon.mjs` draws the dark colouring from the numbers of `generate-icon.ps1`,
+  with the tile at 824 of 1024 pixels and the corner radius of the system's icons, each size on its own, and writes
+  `build/icon.icns` through `iconutil`. macOS 26 shows it as drawn (asked through `NSWorkspace`), with no tile of its
+  own around it.
+- Signing, the answer to the check above: without an identity electron-builder 26 **does not sign at all** and has no
+  ad-hoc fallback; `"identity": "-"` asks for an ad-hoc signature. The package is signed that way, with the hardened
+  runtime and `build/entitlements.mac.plist`, as a signed and notarised one would be, so a Developer ID later changes
+  `identity` and nothing else. `codesign --verify --deep --strict` passes; Gatekeeper answers `rejected`, as it does
+  for every app without a Developer ID.
+- Questions to Spotify from a packaged app need two things, and both are in: the text
+  `NSAppleEventsUsageDescription` (macOS shows it when it asks the user) and, under the hardened runtime, the
+  entitlement `com.apple.security.automation.apple-events`.
+- Run on this Mac as test instances without a window, started from a shell: the arm64 app, and the x64 app under
+  Rosetta. Both load from the archive, follow the song in Spotify, and show its cover, lyrics and generated
+  readings; both leave no process behind on quit.
+- Not seen: macOS asking for the permission in the app's own name. Started from a shell, the questions count as the
+  shell's, which already had the permission. Started from Finder the app has to ask once *(check by eye)*. An ad-hoc
+  signature gives the app no lasting identity, so macOS may ask again after each update *(check)*.
+- On another Mac, a downloaded copy is stopped by Gatekeeper at the first start. From macOS 15 on the way through is
+  System Settings → Privacy & Security → "Open Anyway"; opening from the context menu no longer does it. A copy
+  built on the same Mac carries no quarantine mark and so is not asked about. Not tried on another Mac.
+- Electron's own `Info.plist` carries general texts for the microphone, the camera, Bluetooth and audio capture
+  ("This app needs access to …"). They were left; the one for audio capture wants its own text when part 4 is built.
+- "开机启动" is offered in a packaged app and calls `setLoginItemSettings` with a path and arguments, which macOS
+  ignores: the app would start at login as from Finder, main window and all. Not tried (it changes the user's login
+  items).
+- The publication guard and `.gitignore` now also refuse `.dmg` and `.pkg` files.
+- The package is not published and CI does not build it.
+
 ## Order of work
 
 1. Step 0 (done), then the macOS playback source: lyrics following the song in the main window (built; its checks
@@ -233,7 +274,8 @@ calibration work without it.
    and the checks by eye are open, see part 2).
 3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login (title bar, menu and menu-bar item built; the rest
    open, see part 3).
-4. A package that installs on another Mac.
+4. A package that installs on another Mac (both packages are built, checked and run on this Mac; not tried on
+   another, see part 5).
 5. Listening calibration: audio capture, then the recognisers.
 
 ## Rules of this repository that still hold

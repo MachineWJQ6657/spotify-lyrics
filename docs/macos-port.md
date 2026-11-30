@@ -1,0 +1,145 @@
+# Porting Syllable to macOS
+
+Notes for whoever starts the macOS version, written on 2026-11-30 from the Windows side (0.5.1) **without access to a
+Mac**: what is said about macOS below comes from documentation and memory, not from a run. Lines marked *(check)*
+must be confirmed on the machine before code is built on them.
+
+## The recommendation
+
+Keep this Electron code and add a macOS layer under it. The interface, the lyric sources, translation alignment,
+romaji and kana, the lyric clock and the calibration logic do not depend on the system. A native rewrite would feel
+better as a floating window and use less power, and would mean writing all of that a second time and keeping two
+programs.
+
+One rule for the whole port: **the Windows build must not change.** Every macOS path sits behind a platform check;
+`npx tsc --noEmit -p .`, `npx vitest run` and `node scripts/verify-package.cjs` on a Windows package (156 checks at
+0.5.1) keep passing.
+
+## Step 0: make it install and start
+
+- `libspotifyctl` declares `"os": ["win32"]`, so `npm install` on macOS is expected to stop there *(check)*. Move it to
+  `optionalDependencies`, and confirm on Windows that the package still contains it (`asarUnpack` names it).
+- `koffi` is only loaded inside the worker that `electron/local-spotify.ts` starts, and `LocalSpotifyService.start`
+  returns `false` when `process.platform !== 'win32'`. So the app should start on macOS as it is and follow playback
+  through the Spotify Web API once a client id is entered on the sources page *(check)*.
+- `electron/windows-tool-window.ts`, `electron/windows-window-region.ts` and the `hookWindowMessage` calls in
+  `electron/main.ts` already return early or are skipped off Windows.
+- Run `npx vitest run` once and list what fails: 36 test files mention `win32`, `.exe` or backslash paths.
+
+## What is tied to Windows
+
+| Part | Now | On macOS |
+|---|---|---|
+| Playback position | `electron/local-spotify.ts`: libspotifyctl + koffi read the Windows media session in a worker | AppleScript to the Spotify app, plus its distributed notification |
+| Overlay window | Win32 calls for the tool-window style and the window region | Electron's own window options |
+| Audio for listening calibration | `getDisplayMedia` with `audio: 'loopback'` (`setDisplayMediaRequestHandler` in main.ts) | ScreenCaptureKit through Electron, or a small helper with a Core Audio process tap |
+| Local recognisers | `electron/audio-sync/local-asr.ts` (`whisper-cli.exe`), `local-ctc.ts` (`ctc-runtime/Scripts/python.exe`) | the same tools built for macOS, other paths |
+| Packaging and QA scripts | nsis/zip, `.ico`, PowerShell | dmg, `.icns`, shell |
+
+### 1. Playback position
+
+What the rest of the app needs from a local source is small. `main.ts` calls `start(listener, statusListener)`,
+`current()`, `hasTrack()`, `control()`, `seek()` and `close()` on `LocalSpotifyService`; the state behind it is
+`LocalState`: title, artist, album, cover, `positionMs`, `durationMs`, a status name and `sampledAtMs`. Put that
+behind an interface and write a second implementation (for example `electron/local-spotify-mac.ts`).
+
+- The Spotify desktop app has an AppleScript dictionary: `player state`, `player position` (seconds), and for
+  `current track` its `name`, `artist`, `album`, `duration` (ms), `id` (`spotify:track:…`) and `artwork url`;
+  commands `play`, `pause`, `next track`, `previous track`, and setting `player position`. Having the track id is
+  better than Windows, where only title, artist and album are known.
+- Spotify posts the distributed notification `com.spotify.client.PlaybackStateChanged` when the song or the play state
+  changes, with the track and position in its user info *(check the keys)*. Electron can listen without native code:
+  `systemPreferences.subscribeNotification`.
+- Suggested clock: take position and time at each notification, and ask AppleScript every few seconds to correct
+  drift. Starting `osascript` for every question costs tens of milliseconds each time; one long-running
+  `osascript -l JavaScript` process, or a small Swift helper, is steadier *(measure)*.
+- Much of `local-spotify.ts` exists for quirks of the Windows media session (the start-up clock gate, queued-track
+  durations, boundary resets). Do not carry those over on principle: find out which quirks the macOS source has.
+- Permission: the first question to Spotify shows the system's "allow to control Spotify" prompt. The package needs
+  `NSAppleEventsUsageDescription` (electron-builder `mac.extendInfo`), and a signed build with the hardened runtime
+  needs the `com.apple.security.automation.apple-events` entitlement.
+- `electron/spotify-transition.ts` reads Spotify's own state files for custom transitions; it looks only under
+  `%APPDATA%\Spotify\Users` and the Store package folder (`findSpotifyTransitionStateFiles`). On macOS the same files
+  are expected under `~/Library/Application Support/Spotify/Users` *(check)*. `src/lib/fade-trim.ts` (crossfade
+  shortening the reported length) works from what the source reports and needs no path.
+
+### 2. The overlay
+
+The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTaskbar`, `thickFrame`, `resizable`).
+
+- To stay above full-screen apps and on every desktop: `setAlwaysOnTop(true, 'screen-saver')` or `'floating'` and
+  `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` *(check which level behaves)*.
+- Electron documents transparent windows as not resizable. On Windows `thickFrame` gives the native resize border; on
+  macOS resizing will probably have to be drawn and handled by the page (handles that call `setBounds`) *(check)*.
+- Click-through is `setIgnoreMouseEvents(true)`. This repository never passes `forward: true`: on Windows it installs
+  a system-wide mouse hook and made the cursor stutter (0.4.82). Keep to that unless a measurement on macOS says
+  otherwise; the toolbar is shown by a resting pointer, polled.
+- A transparent window is copied back from the GPU on every frame, so the overlay only uses stepped animations and no
+  endless ones (`src/styles.css`). Whether that cost is the same on macOS is not known; do not relax it unmeasured.
+
+### 3. Main window, menu bar, icon
+
+- The main window is frameless with its own title bar (`src/components/Titlebar.tsx`, buttons on the right). On macOS
+  use `titleBarStyle: 'hiddenInset'`, keep the system's buttons on the left, hide the three drawn ones and move the
+  brand clear of them.
+- Fonts in `src/app.css` and `src/styles.css` name Windows faces (Segoe UI, Microsoft YaHei UI, Yu Gothic). Add
+  `-apple-system`, `PingFang SC` and `Hiragino Sans` to the chains; the overlay's font choice (settings) lists fonts
+  too.
+- The tray becomes a menu-bar item. It wants a template image: one colour with transparency, named `…Template.png`
+  with an `@2x` copy. The coloured tile is not suitable: draw the three lines alone.
+- The icon: `scripts/generate-icon.ps1` uses GDI+ and runs only on Windows. The same geometry and colours are in
+  `src/components/BrandMark.tsx` and `src/lib/app-icon.ts`; produce a 1024 px picture from them and an `.icns`
+  (`iconutil`). The choice of colouring (`settings.appIcon`) can reach the Dock with `app.dock.setIcon` while the app
+  runs.
+- Shortcuts are registered as `Ctrl+Alt+…` (`globalShortcut` in main.ts); choose macOS equivalents.
+- Start at login: `app.setLoginItemSettings` works, but the Windows build tells a login start from a normal one by a
+  command-line argument, which macOS login items do not carry *(find another signal)*.
+
+### 4. Audio for listening calibration
+
+Do this after everything above works. Calibration is optional: offsets already saved in a lyrics library and manual
+calibration work without it.
+
+- The renderer asks `getDisplayMedia({ audio: true, video: … })` and the main process answers with
+  `audio: 'loopback'`. Whether the installed Electron provides system audio this way on macOS, from which macOS
+  version, and behind which switch must be read in Electron's documentation for that version *(check)*. It needs the
+  Screen Recording permission, and recent macOS versions ask for it again from time to time.
+- The other way is a small Swift helper using a Core Audio process tap (macOS 14.2 and later): it can record the
+  Spotify app alone, needs `NSAudioCaptureUsageDescription`, and would hand 16 kHz mono samples to the app.
+- From a `MediaStream` on, nothing is Windows-specific: `public/audio-sync-worklet.js`, `src/lib/listen-controller.ts`,
+  `electron/audio-sync/*`.
+- Saved offsets were measured on Windows. The delay between Spotify's reported position and the sound may differ on a
+  Mac, so a library brought over may need its songs heard again *(unknown)*.
+- The recognisers and their models are outside the repository and are never uploaded. `local-ctc.ts` expects a Python
+  environment with onnxruntime at `ctc-runtime/Scripts/python.exe` (on macOS: `bin/python3`); `local-asr.ts` expects
+  a `whisper-cli` executable and a GGML model chosen by the user.
+
+### 5. Packaging and tools
+
+- `package.json`: `dist` is `electron-builder --win` and `build` has only a `win` section. Add `mac` (dmg; arm64 and
+  x64, or universal), the `.icns`, and the usage descriptions above.
+- Signing: an unsigned app must be allowed by hand in System Settings by everyone who downloads it; distribution
+  without that needs an Apple Developer account for signing and notarisation. Apple Silicon wants at least an ad-hoc
+  signature *(check what electron-builder does without an identity)*.
+- `scripts/qa/*.sh` call `powershell.exe` (to count displays and list processes), `deploy.ps1` and `perf.ps1` are
+  PowerShell, and `scripts/verify-package.cjs` expects the `win-unpacked` layout. The idea carries over: an isolated
+  test instance with its own profile and a debugging port, shown only on a secondary display or without a window.
+
+## Order of work
+
+1. Step 0, then the macOS playback source: lyrics following the song in the main window.
+2. The overlay: on top, on all desktops, click-through, resizing, the toolbar.
+3. Title bar, fonts, menu-bar item, icon, shortcuts, start at login.
+4. A package that installs on another Mac.
+5. Listening calibration: audio capture, then the recognisers.
+
+## Rules of this repository that still hold
+
+- The repository is public. Never commit profiles, recordings, models, packages, or anything naming a person, a
+  machine or a local path. `git push` runs a publication guard; read its output.
+- Tests, comments and the changelog use sentences written for the purpose, never lines of real lyrics.
+- A test instance uses its own profile, never the user's, and never shows windows on the primary display.
+- What a lyric source labels a row is a claim: rows are checked against their label before they are shown
+  (`src/lib/track-label-check.ts`).
+- The lyrics library and the settings live in the user's profile, not here. To bring them to another computer use
+  "导出备份" and "导入备份" on the library page.

@@ -21,7 +21,8 @@ Where things stand on 2026-12-02:
 - **2026-12-03, from Windows:** `main` carries **0.5.4**, which asks QQ Music as a fourth lyric source (`fetchQQ()` in
   `electron/lyrics-provider.ts`: its song search, then the lyrics and Chinese translations of the best entries in
   one request, with no account and no signature). Nothing in it belongs to one system: the Mac only has to pull.
-  The provider revision is 48, so every saved song is looked up once more when it next plays.
+  The provider revision is 48, so every saved song is looked up once more when it next plays. Released the same
+  day as `v0.5.4` (the Release workflow built and checked both systems): installed Macs take it by themselves.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.

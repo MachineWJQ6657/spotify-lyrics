@@ -36,7 +36,7 @@ const containsJapanese = (value: string) => /[\u3040-\u30ff\u3400-\u9fff]/.test(
 // Revision 46 fills untranslated rows from identical words (another row, another
 // entry of the song), pairs rows spelled differently in the same place, and no
 // longer counts staff credits as lyric rows when choosing the original.
-const LYRICS_PROVIDER_REVISION = 46
+const LYRICS_PROVIDER_REVISION = 47
 /**
  * Raised when translation matching learns to find more (0.4.68: entries of
  * another length with the same words). A saved song without a Chinese

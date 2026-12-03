@@ -47,7 +47,7 @@ const checks = {
   acousticTokenTiming: main.includes('function dtwModelPreset(') && main.includes('token.t_dtw') && main.includes('"-nfa"'),
   untimedOriginalFallback: renderer.includes('暂无可信时间轴') && main.includes('comparableLength'),
   translationOwnership: main.includes('translationCounts.get(ownerIndex) === 1') && main.includes('anchor.targetIndices'),
-  providerRevision46: renderer.includes('LYRICS_PROVIDER_REVISION = 46') && main.includes('function kanaSkeletonMatches(') && main.includes('searchTimelineVersionDominated'),
+  providerRevision47: renderer.includes('LYRICS_PROVIDER_REVISION = 47') && main.includes('function kanaSkeletonMatches(') && main.includes('searchTimelineVersionDominated'),
   translationAlignmentVariants: main.includes('SPELLING_VARIANTS') && main.includes('FURIGANA_READING') && main.includes('uniqueGrouping'),
   siblingAndTextTranslation: main.includes('function withSiblingTranslation(') && main.includes('function enrichTranslationByLyricText(') && /type: ["']1006["']/.test(main),
   neteaseTimelinePreference: main.includes('function preferredNeteaseTimeline(') && main.includes('function onsetDistance('),
@@ -118,6 +118,25 @@ const checks = {
   // 0.5.0: the immersive lyric page (the main window full screen, chrome that comes with the pointer, the cover's colour on the line being sung).
   immersivePage: main.includes('window:fullscreen') && renderer.includes('chrome-hidden') && /\.app-shell\.immersive\s*\{[^}]*grid-template-rows/.test(rendererCss) && rendererCss.includes('--sy-cover') && renderer.includes('沉浸模式'),
   // 0.5.1: the new icon in three colourings, chosen on the settings page and kept by the main process.
+  // An installed copy updates itself: the Windows installer part is in the package and the updater is started there.
+  windowsUpdater: (() => {
+    const chunk = name => entries.filter(entry => new RegExp(`[\\\\/]main[\\\\/]chunks[\\\\/]${name}-.*\\.js$`).test(entry)).map(read).join('\n')
+    return chunk('windows-update-install').includes('/S --updated /D=%SYLLABLE_UPDATE_FOLDER%') && chunk('windows-update-install').includes('not an installed copy')
+      && chunk('app-updater').includes('the package does not match the list') && chunk('update-feed').includes('releases/latest/download')
+      && /process\.platform === ["']darwin["'] \|\| process\.platform === ["']win32["']\) && [\w.]*app\.isPackaged\) void startUpdater\(\)/.test(mainOnly) && mainOnly.includes('WindowsUpdateInstaller')
+  })(),
+  // The package holds the modules the main process loads and nothing of the others: the window's own modules are in
+  // its bundle, and of the native module only this system's build is kept.
+  onlyNeededModules: (() => {
+    // Entry names with forward slashes, whatever the system the archive is listed on.
+    const names = entries.map(entry => entry.split(path.sep).join('/'))
+    const modules = [...new Set(names.map(name => /^\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(name)?.[1]).filter(module => module && !/^@[^/]+$/.test(module)))].sort().join(' ')
+    const koffiBuilds = [...new Set(names.map(name => /^\/node_modules\/koffi\/build\/koffi\/([^/]+)\//.exec(name)?.[1]).filter(Boolean))].join(' ')
+    const dictionary = names.filter(name => /^\/node_modules\/kuromoji\/dict\/[^/]+\.dat\.gz$/.test(name)).length
+    return modules === '@babel/runtime async doublearray koffi kuromoji kuroshiro kuroshiro-analyzer-kuromoji libspotifyctl lodash wanakana zlibjs'
+      && koffiBuilds === 'win32_x64' && dictionary === 12 && !names.some(name => /\.map$/.test(name))
+      && fs.existsSync(path.join(directory, 'resources', 'app.asar.unpacked', 'node_modules', 'koffi', 'build', 'koffi', 'win32_x64', 'koffi.node'))
+  })(),
   appIconChoice: ['icon.ico', 'icon.png', 'icon-light.ico', 'icon-light.png', 'icon-green.ico', 'icon-green.png'].every(name => fs.existsSync(path.join(directory, 'resources', name))) && main.includes('app:set-icon') && main.includes('app-icon.json') && renderer.includes('icon-options') && renderer.includes('应用图标'),
   railAndPanelOnRequest: /\.nav-item\s*>\s*span\s*\{[^}]*clip-path/.test(rendererCss) && !renderer.includes('settings-rail') && renderer.includes('bar-overlay') && renderer.includes('header-panel') && /\.view-now \.track-mini\s*\{\s*display:\s*none/.test(rendererCss),
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),

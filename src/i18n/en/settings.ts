@@ -157,7 +157,7 @@ export const SETTINGS: Record<string, string> = {
   '{count} 行': 'Lines: {count}',
   '正在使用': 'In use',
   '中文翻译来源': 'Chinese translation source',
-  '选最完整的一份，缺的行用其他来源补': 'The fullest one, with missing lines filled from the others',
+  '优先用歌词来源自己的翻译，缺的行用其他来源补': 'The lyric source\'s own translation first, with missing lines filled from the others',
   '歌词时间轴来源': 'Source of the lyric timing',
   '各来源的原文相同，时间可能略有不同': 'The sources give the same words; their timing can differ a little',
   '没有这首歌的中文翻译': 'No Chinese translation for this song',

@@ -1,6 +1,6 @@
 {
   "name": "syllable",
-  "version": "0.5.2",
+  "version": "0.5.3",
   "private": true,
   "description": "A multilingual floating lyrics companion for Spotify",
   "author": "Syllable Contributors",
@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "tsc --noEmit && electron-vite build",
-    "dist": "npm run build && electron-builder --win",
+    "dist": "npm run build && electron-builder --win --publish never && node scripts/complete-release-list.cjs release",
     "dist:mac": "npm run build && electron-builder --mac",
     "preview": "electron-vite preview",
     "test": "vitest run",
@@ -19,11 +19,7 @@
     "koffi": "^2.16.3",
     "kuroshiro": "^1.2.0",
     "kuroshiro-analyzer-kuromoji": "^1.1.0",
-    "lucide-react": "^0.468.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "wanakana": "^5.3.1",
-    "zustand": "^5.0.2"
+    "wanakana": "^5.3.1"
   },
   "optionalDependencies": {
     "libspotifyctl": "^0.3.4"
@@ -37,10 +33,14 @@
     "electron": "^44.2.0",
     "electron-builder": "^26.0.12",
     "electron-vite": "^3.0.0",
+    "lucide-react": "^0.468.0",
     "pinyin-pro": "3.29.4",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
     "typescript": "^5.7.2",
     "vite": "^6.0.5",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "zustand": "^5.0.2"
   },
   "build": {
     "appId": "studio.syllable.desktop",
@@ -92,12 +92,24 @@
       "target": [
         "nsis",
         "zip"
-      ]
+      ],
+      "files": [
+        "out/**/*",
+        "package.json",
+        "!node_modules/koffi/build/koffi/{darwin,freebsd,linux,musl,openbsd}_*/**",
+        "!node_modules/koffi/build/koffi/win32_{arm64,ia32}/**",
+        "!node_modules/koffi/{src,vendor,doc}/**",
+        "!node_modules/zlibjs/bin/!(gunzip.min.js)",
+        "!node_modules/kuromoji/{build,demo}/**",
+        "!node_modules/**/*.map"
+      ],
+      "compression": "maximum"
     },
     "nsis": {
       "artifactName": "Syllable-${version}-Setup.${ext}",
       "oneClick": false,
-      "allowToChangeInstallationDirectory": true
+      "allowToChangeInstallationDirectory": true,
+      "differentialPackage": false
     },
     "mac": {
       "icon": "build/icon.icns",

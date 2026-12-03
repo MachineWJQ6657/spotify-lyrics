@@ -1156,8 +1156,10 @@ function describeTranslations(items: OwnedSupplemental[], base: LyricsResult): A
  * alone, with nothing taken from the others. `source` is the user's choice of the original: its provider's
  * translation leads when it covers at least half of what the fullest covers, and the others still fill its gaps.
  * A song used to show the same merged translation whichever version of the lyrics was chosen.
+ * `timeline` is the provider of the original when nobody chose it: its own translation leads when no other covers
+ * more. It was written for these very lines, and another provider's has to be laid over them by its timestamps.
  */
-interface TranslationChoice { translation?: LyricsSourceId; source?: LyricsSourceId }
+interface TranslationChoice { translation?: LyricsSourceId; source?: LyricsSourceId; timeline?: LyricsSourceId }
 
 function mergeChineseSupplementals(items: OwnedSupplemental[], base: LyricsResult, memory: ReadonlyMap<string, string> = new Map(), choice: TranslationChoice = {}) {
   if (!items.length && !memory.size) return null
@@ -1171,9 +1173,12 @@ function mergeChineseSupplementals(items: OwnedSupplemental[], base: LyricsResul
   if (wanted) memory = new Map(wanted.owner.translationMemory ?? [])
   const ofSource = choice.source ? scored.find(item => translationProvider(item) === choice.source) : undefined
   const following = ofSource && ofSource.coverage >= best.coverage * .5 ? ofSource : undefined
+  const ofTimeline = choice.timeline ? scored.find(item => translationProvider(item) === choice.timeline) : undefined
+  // Not LRCLIB's: what it has is split off from two-language lines, and NetEase's wording stays ahead of that.
+  const own = ofTimeline && choice.timeline !== 'lrclib' && ofTimeline.coverage >= best.coverage ? ofTimeline : undefined
   // Prefer NetEase wording when it is nearly as complete, but never trade a
   // mostly populated translation for a sparse 2-line tlyric.
-  const selected = wanted ?? following ?? (bestNetease && bestNetease.coverage + .2001 >= best.coverage ? bestNetease : best)
+  const selected = wanted ?? following ?? own ?? (bestNetease && bestNetease.coverage + .2001 >= best.coverage ? bestNetease : best)
   const baseRows = selected?.baseRows ?? parseTimedRows(base.syncedLyrics)
   const merged = new Map(selected?.buckets ?? [])
   const usedSources = new Set(selected ? [selected.track.source] : [])
@@ -1493,7 +1498,8 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
   const availableTranslations = describeTranslations(chineseCandidates, timedBase)
   const translationOnOffer = Boolean(forcedTranslation && availableTranslations.some(item => item.id === forcedTranslation))
   const chinese = mergeChineseSupplementals(chineseCandidates, timedBase, translationMemory,
-    { translation: translationOnOffer ? forcedTranslation : undefined, source: forcedBase ? forcedSource : undefined })
+    { translation: translationOnOffer ? forcedTranslation : undefined, source: forcedBase ? forcedSource : undefined,
+      timeline: forcedBase ? undefined : lyricsSourceId(selectedBase.source) })
   const supplementalSlots = new Map<string, OwnedSupplemental[]>()
   for (const item of supplementalCandidates) {
     if (item.track.language === 'zh-Hans') continue

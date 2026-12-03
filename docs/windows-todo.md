@@ -12,10 +12,10 @@ Where things stand on 2026-12-02:
   it.
 - **2026-12-02, from Windows:** sections 3 and 4 were gone through on the Windows machine (results below), and
   `main` now carries **0.5.2**: the Windows copy on that machine was deployed from it with `scripts/qa/deploy.ps1`.
-  No tag was pushed and no release has been published; the Release workflow has still never run. Publishing
-  packages is the user's decision: ask before pushing a tag.
-- Still to do, in order: section 1 (the Windows installer part of the updater), then section 2 (release both
-  systems together, under a version above the one the Macs have installed).
+  The user then asked for the release and for automatic updates on Windows ("发布并做更新"): `main` carries
+  **0.5.3** with the Windows installer part (section 1) and a smaller package.
+- Section 1 is done. Section 2 (the first release of both systems together) is under way from the Windows
+  session: the workflow run by hand first, then the tag `v0.5.3`.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.
@@ -23,10 +23,10 @@ Where things stand on 2026-12-02:
 The rule of the port still holds the other way round: nothing here may change how the macOS build behaves. Code for
 one system sits behind a check of `process.platform`, and the tests of both systems run in CI.
 
-## 1. Automatic updates (built on macOS, not yet on Windows)
+## 1. Automatic updates (both systems since 0.5.3)
 
-An installed macOS copy keeps itself up to date from the releases on GitHub. On Windows the settings page does not
-show the row yet, because nothing can install a fetched package there.
+An installed copy keeps itself up to date from the releases on GitHub: on macOS a copy in a folder it may write
+to, on Windows a copy the installer put in place for the current user.
 
 What is already there for both systems:
 
@@ -44,28 +44,48 @@ What is already there for both systems:
 - `.github/workflows/release.yml`: pushing the tag `v<version>` builds and checks the packages of both systems and
   publishes them as one release, `latest.yml` and `latest-mac.yml` included.
 
-What Windows needs:
+What Windows got (2026-12-02, version 0.5.3):
 
-- [ ] `electron/windows-update-install.ts`, an `UpdateInstaller` (the macOS one is `electron/mac-update-install.ts`,
-  with its tests beside it):
-  - `unsupportedReason()`: only a copy put in place by the installer can be updated by the installer. Find how to
-    tell it from the portable zip and from a copy deployed by `scripts/qa/deploy.ps1` *(check: the uninstaller beside
-    the program file, or the uninstall key the installer writes)*.
-  - `prepare()`: keep the fetched `Setup.exe` in the updates folder as the one that is ready. Its bytes are already
-    checked against the list. The packages are not signed, so there is no signature to check; consider reading the
-    file's version *(decide)*.
-  - `pending()`: report a kept installer whose version is above the running one; clear away older ones.
-  - `install()`: start the installer detached and let the app quit. The NSIS installer electron-builder makes takes
-    `/S` (no pages) and `--force-run` (start the app afterwards) *(check both with this project's settings:
-    `oneClick: false`, and whether a copy installed for all users asks for elevation)*. For the quiet install the app
-    has to come back with `--syllable-autostart`; find how the installer passes arguments on *(check)*.
-- [ ] In `startUpdater()` choose the installer by system, and remove `process.platform === 'darwin'` from the line
-  that starts it. `relaunchArguments` and the rest stay.
-- [ ] Add checks for it to `scripts/verify-package.cjs` (through `scripts/qa/bump.py`, as usual).
-- [ ] Rehearse it as on the Mac, without publishing anything: build the installed version and a stand-in newer one
-  (`electron-builder -c.extraMetadata.version=0.5.99`), serve the newer one's folder on `127.0.0.1`, and start a
-  test instance with `--syllable-hidden-test --user-data-dir=… --syllable-update-feed=http://127.0.0.1:<port>/`.
-  The flag is honoured only by a test instance without windows. Rehearse a changed package too: it must be refused.
+- [x] `electron/windows-update-install.ts`, with its tests beside it:
+  - `unsupportedReason()`: a copy is updated when the installer's uninstaller (`Uninstall <name>.exe`) lies beside
+    the program file and a file can be made in that folder. The portable zip and a copy put in place by
+    `scripts/qa/deploy.ps1` have no uninstaller; a copy installed for all users sits in a folder the user cannot
+    write to. Those copies do not show the row "自动更新". A silent run on a copy installed for all users would
+    raise the system's consent prompt (the installer template elevates itself); that was left out on purpose.
+  - `prepare()`: reads the product name and version the fetched file states about itself (the version block,
+    read as UTF-16 from the file's first megabytes: no PowerShell) and refuses another program or another
+    version than the list named. The installer is then kept in `updates/staged/<version>/`.
+  - `install()`: writes `updates/install.cmd` and starts it detached and hidden. The script waits for the app's
+    process to end, runs `Setup.exe /S --updated /D=<the app's folder>`, and starts the program file again with
+    the arguments the main process gave. `--force-run` is not used: the installer starts the app without
+    arguments, and the quiet install has to come back with `--syllable-autostart`. Everything reaches the script
+    in environment variables, so the script file is the same plain text whatever the folders are called.
+  - An installer that did not do its work is not run again by the app itself: `attempt.json` names the version
+    tried, and a later start that is still older leaves it in place. The button on the settings page still runs it.
+- [x] `startUpdater()` chooses the installer by system and starts on Windows too.
+- [x] `scripts/verify-package.cjs`: `windowsUpdater`, and `onlyNeededModules` for the smaller package (below).
+- [x] Rehearsed on the Windows machine without publishing: an installed stand-in 0.5.90 (built under another
+  product name and app id, so that it shared nothing with the user's own copy) fetched 0.5.99 from `127.0.0.1`,
+  checked it, quit, was replaced, and came back as 0.5.99 with the same arguments 16 s later. A package changed by
+  one byte was refused ("the package does not match the list"), and so was a list naming another version's
+  installer ("the fetched installer is not version …"). A deliberately failed install was not retried.
+  `scripts/qa/serve-folder.mjs <folder> <port>` is the server used.
+- Not seen: the quiet-moment install by itself (a song was playing; the same `install()` ran from the settings
+  page's request and on quit), a folder with characters the command line acts on (`&`, `(`: covered by tests
+  only), and a real release.
+
+The package also got smaller (installer 137 MB to 118 MB, installed 454 MB to 400 MB):
+
+- `lucide-react`, `react`, `react-dom` and `zustand` are `devDependencies` now. The window's bundle already holds
+  them; the main process never loaded them. This holds for the macOS package too *(check the first workflow run)*.
+- `build.win.files` leaves out koffi's builds for other systems (`win32_x64` stays), koffi's sources, the browser
+  builds of kuromoji and zlibjs, and source maps. `build.win.compression` is `maximum`.
+- `build.nsis.differentialPackage` is `false`: the installer is packed as one solid archive instead of in blocks
+  for electron-updater's partial downloads, which this app does not use. **electron-builder then leaves the
+  package's size out of `latest.yml`**, and the app refuses a list without it. `scripts/complete-release-list.cjs`
+  adds it and checks the list against the files; the Release workflow and `npm run dist` run it.
+- Left alone: Chromium's 55 locale files (`app.getLocale()` depends on them, and the queue request sends it),
+  `dxcompiler.dll` and the licence file.
 
 Found on the Mac, and likely to matter on Windows as well:
 

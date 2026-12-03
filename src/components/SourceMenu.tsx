@@ -50,7 +50,7 @@ export const SourceMenu = memo(function SourceMenu({ document, label, disabled =
       {translations.length > 0 && <>
         <div className="source-popover-title">{t('中文翻译来源')}</div>
         <button type="button" role="menuitemradio" aria-checked={automaticTranslation} className={automaticTranslation ? 'chosen' : ''} onClick={() => chooseTranslation(null)}>
-          <span><strong>{t('自动选择')}</strong><small>{t('选最完整的一份，缺的行用其他来源补')}</small></span>{automaticTranslation && <Check size={14} />}
+          <span><strong>{t('自动选择')}</strong><small>{t('优先用歌词来源自己的翻译，缺的行用其他来源补')}</small></span>{automaticTranslation && <Check size={14} />}
         </button>
         {translations.map(option => <button type="button" role="menuitemradio" aria-checked={option.chosen} key={option.id}
           className={option.chosen ? 'chosen' : ''} disabled={!option.available} onClick={() => chooseTranslation(option.id)}>

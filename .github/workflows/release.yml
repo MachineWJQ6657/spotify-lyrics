@@ -62,6 +62,10 @@ jobs:
         run: npx electron-builder --win --publish never
       - name: Check the package
         run: node scripts/verify-package.cjs release/win-unpacked
+      # The installer is packed without a block map, and electron-builder then leaves its size out of the list.
+      # An installed copy refuses a list without it (electron/update-feed.ts).
+      - name: Complete and check the release list
+        run: node scripts/complete-release-list.cjs release
       - uses: actions/upload-artifact@v4
         if: github.ref_type == 'tag'
         with:

@@ -4,7 +4,7 @@ English · [中文](README.md)
 
 Syllable is a desktop lyrics client for Spotify on Windows and macOS. Play a song in the Spotify desktop app and Syllable finds synced lyrics for it, showing them line by line in its main window and in a transparent, always-on-top overlay. The original, a Chinese translation and Japanese romaji can be shown together.
 
-Current version: 0.5.2
+Current version: 0.5.3
 
 ## Features
 
@@ -38,6 +38,12 @@ Current version: 0.5.2
 
 Closing the main window keeps the app in the tray; desktop lyrics stay on screen.
 
+### Windows
+
+- **Install**: download `Syllable-<version>-Setup.exe` from [Releases](https://github.com/MachineWJQ6657/spotify-lyrics/releases), run it and choose "Only for me". To run it without installing, download `Syllable-<version>-Portable.zip`, unpack it and start `Syllable.exe`. Windows 10 or 11 (64-bit).
+- **First start**: the packages carry no code signature. Windows may show "Windows protected your PC"; choose "More info → Run anyway".
+- **Automatic updates**: when a new version is released on GitHub, a copy put in place by the installer fetches it, installs it while nothing is playing and the main window is closed, and comes back in the tray; "Automatic updates" on the settings page checks or installs at once. The portable copy and a copy installed for all users do not have that row: they are updated by downloading the new package.
+
 ### macOS
 
 - **Installing**: open the dmg and drag Syllable into Applications. Use the `arm64` package on Apple Silicon and the `x64` package on Intel. macOS 13 or later is needed.
@@ -45,7 +51,7 @@ Closing the main window keeps the app in the tray; desktop lyrics stay on screen
 - **Permission**: the first time it reads a song, macOS asks whether Syllable may control Spotify. Allow it.
 - **Shortcuts**: read `⌘` for `Ctrl` and `⌥` for `Alt` in the table above.
 - **Menu bar**: the app stays in the menu bar (the icon with three lines), not in a tray.
-- **Automatic updates**: when a new version is released on GitHub, a copy in Applications fetches it and installs it while nothing is playing and the main window is closed; "Automatic updates" on the settings page checks or installs at once. The Windows version is still updated by hand.
+- **Automatic updates**: when a new version is released on GitHub, a copy in Applications fetches it and installs it while nothing is playing and the main window is closed; "Automatic updates" on the settings page checks or installs at once.
 - **Automatic listening calibration**: first run `sh scripts/audio-sync/setup-mac.sh`, which prepares the Python environment of the recogniser, and put the recognition model where it says. At the first calibration macOS asks whether Syllable may record the system's audio.
 
 ## Importing your own lyrics
@@ -97,7 +103,7 @@ Local LRC files / editor ─────────────┴─> lyric ma
 |---|---|
 | `electron/local-spotify.ts` | Windows: reads the Spotify desktop app's playback state through the media session and controls playback |
 | `electron/local-spotify-mac.ts` | macOS: the same through AppleScript |
-| `electron/app-updater.ts` | Automatic updates from the releases on GitHub (the installing part exists for macOS only so far) |
+| `electron/app-updater.ts` | Automatic updates from the releases on GitHub; the installing parts are `mac-update-install.ts` and `windows-update-install.ts` |
 | `electron/lyrics-provider.ts` | Lyric source queries, selection and translation alignment |
 | `electron/song-search.ts` | Song search for the "Find lyrics" page |
 | `electron/audio-sync/` | Listening calibration |

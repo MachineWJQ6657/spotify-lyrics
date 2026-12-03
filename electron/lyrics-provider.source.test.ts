@@ -60,6 +60,28 @@ describe('choosing a lyrics source', () => {
       expect(rows(mergeProviderSet(both(), 130_000, 'ja')).every(row => row.startsWith('网易译文'))).toBe(true)
     })
 
+    describe('when nobody chose the source', () => {
+      // NetEase's version stops one line early; Kugou's has every line and gives the timeline.
+      const versions = (neteaseCount: number, kugouCount: number) => [null, null,
+        result('网易云音乐 · 搜索候选', 300, { syncedLyrics: lrc(300, words.slice(0, 11)), additionalTracks: [neteaseTrack(300, neteaseCount)] }),
+        result('酷狗音乐 · 搜索候选', -500, { additionalTracks: [kugouTrack(-500, kugouCount)] })]
+
+      it('lets the translation of the timeline\'s own provider lead when no other covers more', () => {
+        const merged = mergeProviderSet(versions(11, 12), 130_000, 'ja')
+        expect(lyricsSourceId(merged?.source)).toBe('kugou')
+        expect(merged?.availableTranslations).toEqual([{ id: 'netease', lines: 11 }, { id: 'kugou', lines: 12 }])
+        expect(rows(merged)).toHaveLength(12)
+        expect(rows(merged).every(row => row.startsWith('酷狗译文'))).toBe(true)
+        expect(lyricsSourceId(chinese(merged)?.source)).toBe('kugou')
+      })
+
+      it('keeps the fuller translation of another provider leading, with the gaps filled', () => {
+        const merged = mergeProviderSet(versions(11, 9), 130_000, 'ja')
+        expect(lyricsSourceId(merged?.source)).toBe('kugou')
+        expect(rows(merged).slice(0, 9).every(row => row.startsWith('网易译文'))).toBe(true)
+      })
+    })
+
     it('lets the translation follow the chosen source: the wording changes with the version', () => {
       const withKugou = mergeProviderSet(both(), 130_000, 'ja', 'kugou')
       expect(rows(withKugou).every(row => row.startsWith('酷狗译文'))).toBe(true)

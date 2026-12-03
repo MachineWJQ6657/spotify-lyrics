@@ -168,7 +168,8 @@ const headlessAudioQa = hiddenTestInstance || (process.argv.includes('--syllable
   && process.argv.some(value => value.startsWith('--user-data-dir=')))
 const qaLog = (message: string) => { if (qaLogPath) void appendFile(qaLogPath, `${new Date().toISOString()} ${message}\n`, 'utf8') }
 /**
- * macOS, installed copy: the app keeps itself up to date from the releases on GitHub (app-updater.ts). A test
+ * An installed copy keeps itself up to date from the releases on GitHub (app-updater.ts; on Windows a copy the
+ * installer put in place, not one unpacked from the zip). A test
  * instance without windows may be pointed at a folder address of its own instead, to rehearse an update.
  */
 let updater: AppUpdater | null = null
@@ -1927,16 +1928,17 @@ async function installUpdate(relaunch: UpdateRelaunch) {
 }
 
 async function startUpdater() {
-  const [{ AppUpdater }, { MacUpdateInstaller }] = await Promise.all([import('./app-updater'), import('./mac-update-install')])
+  const { AppUpdater } = await import('./app-updater')
+  // A test instance comes back as the same test instance; the app itself comes back quietly when it was not asked to restart.
+  const relaunchArguments = (relaunch: UpdateRelaunch) => hiddenTestInstance ? process.argv.slice(1) : relaunch === 'background' ? LOGIN_ITEM_ARGS : []
+  const installer = process.platform === 'darwin'
+    // The program file is …/Syllable.app/Contents/MacOS/Syllable.
+    ? new (await import('./mac-update-install')).MacUpdateInstaller({ bundlePath: path.resolve(process.execPath, '../../..'), bundleIdentifier: 'studio.syllable.desktop', pid: process.pid, relaunchArguments })
+    : new (await import('./windows-update-install')).WindowsUpdateInstaller({ programPath: process.execPath, pid: process.pid, relaunchArguments })
   updater = new AppUpdater({
     currentVersion: app.getVersion(), platform: process.platform, arch: process.arch,
     directory: path.join(app.getPath('userData'), 'updates'),
-    installer: new MacUpdateInstaller({
-      // The program file is …/Syllable.app/Contents/MacOS/Syllable.
-      bundlePath: path.resolve(process.execPath, '../../..'), bundleIdentifier: 'studio.syllable.desktop', pid: process.pid,
-      // A test instance comes back as the same test instance; the app itself comes back quietly when it was not asked to restart.
-      relaunchArguments: relaunch => hiddenTestInstance ? process.argv.slice(1) : relaunch === 'background' ? LOGIN_ITEM_ARGS : []
-    }),
+    installer,
     // Electron's own fetch: it goes through the system's proxy settings, which Node's does not.
     fetch: url => net.fetch(url, { cache: 'no-store' }),
     feedBase: updateFeedForQa, log: qaLog
@@ -2337,7 +2339,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   ipcMain.handle('app:update-check', event => event.sender === mainWindow?.webContents && updater ? updater.check() : noUpdates())
   // A test instance never comes to the front, not even after an update it was told to install.
   ipcMain.handle('app:update-install', event => event.sender === mainWindow?.webContents ? installUpdate(hiddenTestInstance ? 'background' : 'foreground') : false)
-  if (process.platform === 'darwin' && app.isPackaged) void startUpdater().catch(error => console.error('Updater failed to start:', error))
+  if ((process.platform === 'darwin' || process.platform === 'win32') && app.isPackaged) void startUpdater().catch(error => console.error('Updater failed to start:', error))
   // Help page: the last few logged errors, and a way to find the file.
   const errorLogFile = () => path.join(app.getPath('userData'), 'error.log')
   ipcMain.handle('app:recent-errors', async event => {

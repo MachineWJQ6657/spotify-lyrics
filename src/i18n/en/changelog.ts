@@ -1,5 +1,12 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.3': [
+    'The Windows version updates itself as well: a copy put in place by the installer fetches the installer of a new release on GitHub, checks it, and installs it while nothing is playing and the main window is closed, then comes back in the tray. "Automatic updates" on the Settings page checks at once, or restarts into a version that has been fetched.',
+    'When a new version has been fetched and Syllable is quit, it is installed after the quit, and the next start is the new version.',
+    'The portable copy and a copy installed for all users have no "Automatic updates" row: they are updated by downloading the new package.',
+    'The automatic choice of the Chinese translation now goes with the lyric source: when the lyrics are Kugou\'s version and Kugou\'s own translation covers no fewer lines than the others, that translation is used. Until now NetEase\'s translation still led in that case, the one with fewer lines.',
+    'The installer went from 137 MB to 118 MB, and the installed app from 454 MB to 400 MB: the native modules of other systems and the copies of modules the window already carries are left out, and the installer is packed more tightly.'
+  ],
   '0.5.2': [
     'New in the source menu: "Chinese translation source". The translation can come from NetEase Cloud Music alone or from Kugou alone. Until now the Chinese translation was the same merged one whichever lyric source was chosen.',
     'When a lyric source is chosen, the Chinese translation is that source\'s own by default, with missing lines filled from the others; choosing another lyric source changes the translation with it.',

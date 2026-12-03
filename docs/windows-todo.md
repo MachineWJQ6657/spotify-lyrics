@@ -1,8 +1,19 @@
 # To do on Windows
 
-Written on the Mac on 2026-11-30, for the session that works on the Windows machine. The macOS port is described in
-`docs/macos-port.md`; this file lists what the Windows side has to do so that both systems carry the same version
-with the same features. Tick an item off by replacing it with what was found.
+Written on the Mac on 2026-11-30 and brought up to date on 2026-12-02, for the session that works on the Windows
+machine. The macOS port is described in `docs/macos-port.md`; this file lists what the Windows side has to do so
+that both systems carry the same version with the same features. Tick an item off by replacing it with what was
+found.
+
+Where things stand on 2026-12-02:
+
+- `main` holds the macOS package, the macOS updater, the changes of section 3 and the translation sources of
+  section 4. All of it was built and tried on the Mac only; on Windows nothing but the tests in CI has seen
+  it.
+- The version is still 0.5.1 and no release has been published. The Release workflow has never run, neither for a
+  tag nor by hand.
+- In order: sections 3 and 4 (look, confirm), section 1 (build the Windows installer part), then section 2 (bump
+  the version and release both systems together).
 
 The rule of the port still holds the other way round: nothing here may change how the macOS build behaves. Code for
 one system sits behind a check of `process.platform`, and the tests of both systems run in CI.
@@ -74,6 +85,11 @@ Found on the Mac, and likely to matter on Windows as well:
   the installer follows the releases.
 - The changelog (`src/lib/changelog.ts`) is shown on both systems. Say so in an entry when it concerns one system
   only.
+- [ ] The first release has to carry a version above 0.5.1: the copies installed on Macs are 0.5.1 and take only a
+  higher one. `src/lib/changelog.ts` already has an entry for 0.5.2, hidden until the version is 0.5.2. Bump with
+  `scripts/qa/bump.py` when both systems are ready, run the workflow by hand once, then push the tag.
+- [ ] After the first release, see an installed copy take it: until now the Mac's updater was only rehearsed with a
+  stand-in version served from `127.0.0.1`.
 
 ## 3. To confirm on Windows after the Mac's changes
 
@@ -95,7 +111,39 @@ None of these should change anything on Windows; each is a place where that was 
   in the find box go through `commandKeyHeld()`, which is `event.ctrlKey` off a Mac.
 - [ ] Both READMEs now describe macOS as well.
 
-## 4. Needed from the Windows machine
+## 4. Translation sources (2026-12-02, both systems, tried on the Mac only)
+
+Until now the Chinese translation was one merged text whichever lyric source was chosen, so choosing another source
+never changed it. Now it can be chosen by itself, per song.
+
+What changed:
+
+- The source menu (`src/components/SourceMenu.tsx`) leads with "中文翻译来源": automatic, or one provider's
+  translation alone, each with the lines it covers. The rows that choose the original are folded under one line,
+  "歌词时间轴来源", closed until asked for: the providers' words are the same, only their timing differs. It
+  opens by itself when a source was chosen by the user or the chosen one had nothing.
+- `electron/lyrics-provider.ts`: `mergeChineseSupplementals()` follows the choice. A chosen translation source
+  gives its wording alone, without lines from the others. Without a choice, a chosen lyric source's own translation
+  leads when it covers at least half of what the fullest covers, and gaps are filled from the others. Without
+  either, the rule is the one from before.
+- Kugou's translations are read now (`kugouTranslationFromKrc()`): one more request per Kugou entry, for its own
+  format, beside the request for the timed text.
+- A song's document carries `translationPreference`, `availableTranslations` and `translationUnavailable`
+  (`src/types.ts`); the choice is saved in the library with the song. `setTranslationSource()` in the store looks
+  the song up again and keeps the offsets, the lyric source and the calibrations.
+
+To look at on Windows:
+
+- [ ] The menu, on a Japanese song that both NetEase and Kugou translate: both rows show a line count, choosing
+  one changes the translation on the page and on the desktop lyrics, and "自动选择" brings the merged one back.
+- [ ] A song with Chinese lyrics, and one whose translation the user supplied: the menu shows no translation part.
+- [ ] How long a lookup takes with the extra Kugou requests. On the Mac it was not measured.
+- [ ] A library saved by 0.5.1 is read as before, and a choice made now is still there after a restart.
+- [ ] The menu's size and the fold at 100 % and 150 % scaling; the page was looked at on one Mac display only.
+- [ ] Not seen on either system: whether NetEase's and Kugou's translations of one song really differ line by
+  line. They came back as separate sources with the same number of lines on the one song tried.
+
+## 5. Needed from the Windows machine
 
 - [ ] The recognition model, for listening calibration on the Mac: the folder `.tools/audio-sync/romajiasr-v1.0.0`
   (`unpacked/model.onnx`, `unpacked/model.with-logits.onnx`, `unpacked/phoneme_vocab.json`, about 380 MB). It goes
@@ -103,11 +151,11 @@ None of these should change anything on Windows; each is a place where that was 
 - [ ] Where the model came from and how `model.with-logits.onnx` is made from it, written down in the repository
   (without the files), so that the next computer does not need the first.
 
-## 5. What macOS still lacks
+## 6. What macOS still lacks
 
 For the overview only; the details are in `docs/macos-port.md`.
 
-- Listening calibration: prepared, but it waits for the model (section 4) and for one check of the capture.
+- Listening calibration: prepared, but it waits for the model (section 5) and for one check of the capture.
 - The immersive page in macOS's own full screen.
 - Several checks by eye (the Dock icon, the menu-bar icon, the system's window buttons, the overlay over full-screen
   apps).

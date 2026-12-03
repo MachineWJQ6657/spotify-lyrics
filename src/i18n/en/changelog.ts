@@ -1,5 +1,12 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.2': [
+    'New in the source menu: "Chinese translation source". The translation can come from NetEase Cloud Music alone or from Kugou alone. Until now the Chinese translation was the same merged one whichever lyric source was chosen.',
+    'When a lyric source is chosen, the Chinese translation is that source\'s own by default, with missing lines filled from the others; choosing another lyric source changes the translation with it.',
+    'Kugou\'s Chinese translations are now read as well, which gives many songs a second translation source.',
+    'The rows that choose the source of the original are folded under "Source of the lyric timing" at the bottom of the menu: the sources give the same words, only their timing may differ a little.',
+    'New: a macOS version. It follows the Spotify desktop app on the Mac and has the desktop lyrics, a menu-bar icon and start at login. A copy in Applications updates itself from new releases on GitHub.'
+  ],
   '0.5.1': [
     'A new icon: three lyric lines set as the S of Syllable. The first has been sung, the second is half sung, the third is still to come. The earlier green disc with a note was easily taken for the icon of Spotify in the taskbar.',
     'The icon comes in dark, light and green; choose under "App icon" on the Settings page. The taskbar, the tray and the windows change together, and the next start comes up with the chosen one.',

@@ -79,7 +79,10 @@ describe('provider language reference integration', () => {
     const result = await fetchLyrics(track, null, true)
     expect(result?.syncedLyrics).toBe(japanese)
     expect(result?.source).not.toMatch(/\d+%/)
-    expect(fetchMock.mock.calls.filter(([input]) => new URL(String(input)).pathname === '/download')).toHaveLength(2)
+    // Each file is asked for twice: the plain format for the original, Kugou's own for its translation.
+    const downloads = fetchMock.mock.calls.map(([input]) => new URL(String(input))).filter(url => url.pathname === '/download')
+    expect(downloads.filter(url => url.searchParams.get('fmt') === 'lrc')).toHaveLength(2)
+    expect(downloads.filter(url => url.searchParams.get('fmt') === 'krc')).toHaveLength(2)
   })
 })
 

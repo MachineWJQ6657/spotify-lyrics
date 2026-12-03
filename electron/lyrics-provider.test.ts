@@ -386,6 +386,8 @@ describe('lyrics provider request budget', () => {
         { id: 'wrong', accesskey: 'test', singer: 'Different Singer', song: 'Candidate Single', duration: 100000 },
         { id: 'correct', accesskey: 'test', singer: 'Original Singer', song: 'Candidate Single', duration: 100001 }
       ] }))
+      // The same entry is also asked for in Kugou's own format, for its translation; the stand-in has none.
+      if (url.searchParams.get('fmt') === 'krc') return new Response('{}')
       downloads.push(url.searchParams.get('id')!)
       return new Response(JSON.stringify({ content: Buffer.from(url.searchParams.get('id') === 'correct' ? original : original.replaceAll('correct', 'wrong')).toString('base64') }))
     }))

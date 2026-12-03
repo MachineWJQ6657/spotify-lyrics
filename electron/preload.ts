@@ -30,7 +30,7 @@ contextBridge.exposeInMainWorld('syllable', {
     }
   },
   lyrics: {
-    fetch: (track: unknown, options?: { bypassCache?: boolean; preferredSource?: string; reuseProviderResults?: boolean }) => ipcRenderer.invoke('lyrics:fetch', track, options),
+    fetch: (track: unknown, options?: { bypassCache?: boolean; preferredSource?: string; preferredTranslation?: string; reuseProviderResults?: boolean }) => ipcRenderer.invoke('lyrics:fetch', track, options),
     search: (query: unknown) => ipcRenderer.invoke('lyrics:search', query),
     findSongs: (text: string) => ipcRenderer.invoke('lyrics:find-songs', text),
     /** `sung`: for each line the readings its kanji are sung with where the dictionary reads otherwise (lib/sung-readings.ts), or nothing. */

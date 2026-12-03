@@ -3,6 +3,7 @@ import type { PlaybackSnapshot } from './spotify'
 import { isLyricCredit } from '../src/lib/lyric-metadata'
 import { secondaryTrackShift } from '../src/lib/secondary-shift'
 import { compareOriginalText, type TextReferenceCheck } from './lyrics-text-reference'
+import { inflateSync } from 'node:zlib'
 
 export interface SupplementalLyrics {
   language: string
@@ -31,6 +32,10 @@ export interface LyricsResult {
   availableSources?: Array<{ id: LyricsSourceId; lines: number; agrees?: boolean }>
   /** The requested source had no timed lyrics for this song; the automatic choice was used. */
   preferredSourceUnavailable?: boolean
+  /** Providers that had a Chinese translation fitting the chosen original, with the lines each translates. */
+  availableTranslations?: Array<{ id: LyricsSourceId; lines: number }>
+  /** The requested translation source had none for this song; the automatic choice was used. */
+  preferredTranslationUnavailable?: boolean
   textReference?: TextReferenceCheck
   syncedLyrics: string | null
   plainLyrics: string | null
@@ -1130,7 +1135,31 @@ function withSameWordsFill(translation: SupplementalLyrics, base: LyricsResult, 
   return { ...translation, syncedLyrics: rows.map(row => `${lrcTimestamp(row.timeMs)}${row.text}`).join('\n') }
 }
 
-function mergeChineseSupplementals(items: OwnedSupplemental[], base: LyricsResult, memory: ReadonlyMap<string, string> = new Map()) {
+/** The provider a translation came from: the one of the entry that carried it. */
+function translationProvider(item: OwnedSupplemental): LyricsSourceId | undefined {
+  return lyricsSourceId(item.owner.source) ?? lyricsSourceId(item.track.source)
+}
+
+/** The Chinese translations on offer for a base, one per provider (its fullest), with the lines each translates. */
+function describeTranslations(items: OwnedSupplemental[], base: LyricsResult): Array<{ id: LyricsSourceId; lines: number }> {
+  const lines = new Map<LyricsSourceId, number>()
+  for (const item of items) {
+    const id = translationProvider(item)
+    const count = supplementalBuckets(item.track, base).buckets.size
+    if (id && count > (lines.get(id) ?? 0)) lines.set(id, count)
+  }
+  return LYRICS_SOURCE_IDS.flatMap(id => lines.has(id) ? [{ id, lines: lines.get(id)! }] : [])
+}
+
+/**
+ * Which translation leads. `translation` is the user's choice of a translation source: that provider's wording
+ * alone, with nothing taken from the others. `source` is the user's choice of the original: its provider's
+ * translation leads when it covers at least half of what the fullest covers, and the others still fill its gaps.
+ * A song used to show the same merged translation whichever version of the lyrics was chosen.
+ */
+interface TranslationChoice { translation?: LyricsSourceId; source?: LyricsSourceId }
+
+function mergeChineseSupplementals(items: OwnedSupplemental[], base: LyricsResult, memory: ReadonlyMap<string, string> = new Map(), choice: TranslationChoice = {}) {
   if (!items.length && !memory.size) return null
   const scored = items.map(item => ({ ...item, ...supplementalBuckets(item.track, base) }))
     .filter(item => item.buckets.size > 0)
@@ -1138,13 +1167,17 @@ function mergeChineseSupplementals(items: OwnedSupplemental[], base: LyricsResul
   if (!scored.length && !memory.size) return null
   const best = scored[0]
   const bestNetease = scored.filter(item => item.track.source.includes('网易云')).sort((left, right) => right.coverage - left.coverage)[0]
+  const wanted = choice.translation ? scored.find(item => translationProvider(item) === choice.translation) : undefined
+  if (wanted) memory = new Map(wanted.owner.translationMemory ?? [])
+  const ofSource = choice.source ? scored.find(item => translationProvider(item) === choice.source) : undefined
+  const following = ofSource && ofSource.coverage >= best.coverage * .5 ? ofSource : undefined
   // Prefer NetEase wording when it is nearly as complete, but never trade a
   // mostly populated translation for a sparse 2-line tlyric.
-  const selected = bestNetease && bestNetease.coverage + .2001 >= best.coverage ? bestNetease : best
+  const selected = wanted ?? following ?? (bestNetease && bestNetease.coverage + .2001 >= best.coverage ? bestNetease : best)
   const baseRows = selected?.baseRows ?? parseTimedRows(base.syncedLyrics)
   const merged = new Map(selected?.buckets ?? [])
   const usedSources = new Set(selected ? [selected.track.source] : [])
-  for (const fallback of scored) {
+  for (const fallback of wanted ? [] : scored) {
     if (fallback === selected) continue
     for (const [index, text] of fallback.buckets) {
       if (!merged.has(index)) { merged.set(index, text); usedSources.add(fallback.track.source) }
@@ -1382,7 +1415,7 @@ function onsetDistance(left: LyricsResult, right: LyricsResult) {
   return median(all)
 }
 
-export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs = 0, preferredScript?: 'ja' | 'han' | 'latin', forcedSource?: LyricsSourceId): LyricsResult | null {
+export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs = 0, preferredScript?: 'ja' | 'han' | 'latin', forcedSource?: LyricsSourceId, forcedTranslation?: LyricsSourceId): LyricsResult | null {
   const normalized = results.flatMap(result => result ? [splitEmbeddedTranslation(result)] : [])
   // The user's explicit choice in the source menu: that provider's timed
   // original becomes the base. Translations and romaji are still merged from
@@ -1456,7 +1489,11 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
   const compatibleSupplementalOwners = normalized.filter(owner => supplementalOwnerCompatible(owner, selectedBase))
   const supplementalCandidates: OwnedSupplemental[] = compatibleSupplementalOwners.flatMap(owner => (owner.additionalTracks ?? []).map(track => ({ owner, track: alignSupplementalTimeline(track, owner, timedBase) })))
   const translationMemory = new Map(compatibleSupplementalOwners.flatMap(owner => owner.translationMemory ?? []).reverse())
-  const chinese = mergeChineseSupplementals(supplementalCandidates.filter(item => item.track.language === 'zh-Hans' && item.track.kind === 'translation'), timedBase, translationMemory)
+  const chineseCandidates = supplementalCandidates.filter(item => item.track.language === 'zh-Hans' && item.track.kind === 'translation')
+  const availableTranslations = describeTranslations(chineseCandidates, timedBase)
+  const translationOnOffer = Boolean(forcedTranslation && availableTranslations.some(item => item.id === forcedTranslation))
+  const chinese = mergeChineseSupplementals(chineseCandidates, timedBase, translationMemory,
+    { translation: translationOnOffer ? forcedTranslation : undefined, source: forcedBase ? forcedSource : undefined })
   const supplementalSlots = new Map<string, OwnedSupplemental[]>()
   for (const item of supplementalCandidates) {
     if (item.track.language === 'zh-Hans') continue
@@ -1477,7 +1514,9 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
     spotifyText.plainLyrics!, spotifyText.source) : null
   // The memory served the merge; it is not part of the answer.
   const { translationMemory: _memory, ...answer } = timedBase
-  return { ...answer, additionalTracks, ...(textReference ? { textReference } : {}) }
+  return { ...answer, additionalTracks, ...(textReference ? { textReference } : {}),
+    ...(availableTranslations.length ? { availableTranslations } : {}),
+    ...(forcedTranslation && !translationOnOffer ? { preferredTranslationUnavailable: true } : {}) }
 }
 
 export function mergeProviderResults(primary: LyricsResult | null, supplemental: LyricsResult | null, durationMs = 0): LyricsResult | null {
@@ -1532,6 +1571,8 @@ const MAX_PROVIDER_SETS = 30
 export interface FetchLyricsOptions {
   /** Use this provider's timed original when it has one. */
   preferredSource?: LyricsSourceId
+  /** Show this provider's Chinese translation alone when it has one. */
+  preferredTranslation?: LyricsSourceId
   /** A source switch: reuse the provider results already fetched for this song. */
   reuseProviderResults?: boolean
 }
@@ -1553,11 +1594,11 @@ export function describeAvailableSources(set: Partial<Record<LyricsSourceId, Lyr
 }
 
 /** Merge one song's provider results, optionally around the user's chosen source. */
-async function assembleProviderSet(set: ProviderSet, track: NonNullable<PlaybackSnapshot['track']>, durationMs: number, preferredSource?: LyricsSourceId): Promise<LyricsResult | null> {
+async function assembleProviderSet(set: ProviderSet, track: NonNullable<PlaybackSnapshot['track']>, durationMs: number, preferredSource?: LyricsSourceId, preferredTranslation?: LyricsSourceId): Promise<LyricsResult | null> {
   const preferredScript = KANA.test(track.name) ? 'ja' : undefined
   const supplemental = set.netease
   const forcedAvailable = Boolean(preferredSource && isTimedLyrics(set[preferredSource]?.syncedLyrics))
-  const mergedSet = mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou], durationMs, preferredScript, forcedAvailable ? preferredSource : undefined)
+  const mergedSet = mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou], durationMs, preferredScript, forcedAvailable ? preferredSource : undefined, preferredTranslation)
   // Only a NetEase identity miss (romanized title/artist) warrants a lyric-text
   // lookup; a found NetEase entry already had its sibling entries checked.
   // A NetEase hit whose words disagree with the chosen original is a miss
@@ -2372,6 +2413,61 @@ async function downloadKugouCandidate(candidate: KugouLyricCandidate, track: Non
   return stripTimedTrackMetadata(syncedLyrics, header)
 }
 
+/** The key Kugou's own format is scrambled with, byte for byte in turn. */
+const KUGOU_KRC_KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105]
+
+/**
+ * The Chinese translation inside a file of Kugou's own format (`fmt=krc`), as timed lines; null when the file has
+ * none. The plain format the original is read from does not carry it.
+ *
+ * The file is "krc1" followed by scrambled, compressed text. In the text each sung line starts with
+ * `[start,length]` in milliseconds, and a `[language:…]` tag holds, as base64 JSON, one list per kind of extra line
+ * (type 1: translation, type 0: romanisation), each with one entry per sung line in the same order.
+ */
+export function kugouTranslationFromKrc(content: string): string | null {
+  let text: string
+  try {
+    const raw = Buffer.from(content, 'base64')
+    if (raw.subarray(0, 4).toString('latin1') !== 'krc1' || raw.length > 2_000_000) return null
+    text = inflateSync(raw.subarray(4).map((byte, at) => byte ^ KUGOU_KRC_KEY[at % KUGOU_KRC_KEY.length]), { maxOutputLength: 4_000_000 }).toString('utf8')
+  } catch { return null }
+  const starts = [...text.matchAll(/^\[(\d+),\d+\]/gm)].map(match => Number(match[1]))
+  const tag = /^\[language:([A-Za-z0-9+/=]+)\]/m.exec(text)?.[1]
+  if (!tag || !starts.length) return null
+  let rows: unknown
+  try {
+    const parsed = JSON.parse(Buffer.from(tag, 'base64').toString('utf8')) as { content?: Array<{ type?: number; lyricContent?: unknown }> }
+    rows = parsed.content?.find(item => item.type === 1)?.lyricContent
+  } catch { return null }
+  // One entry per sung line, or the entries cannot be told apart.
+  if (!Array.isArray(rows) || rows.length !== starts.length) return null
+  const lines = rows.flatMap((row, index) => {
+    const words = (Array.isArray(row) ? row.filter((part): part is string => typeof part === 'string').join('') : '').trim()
+    return words ? [`${lrcTimestamp(starts[index])}${words}`] : []
+  })
+  const chinese = lines.filter(line => /[\u4e00-\u9fff]/.test(line)).length
+  return lines.length >= 4 && chinese >= lines.length / 2 ? lines.join('\n') : null
+}
+
+/** Kugou's translation of one lyric entry, when it has one. Never fails the lookup of the original. */
+async function downloadKugouTranslation(candidate: KugouLyricCandidate, signal?: AbortSignal): Promise<SupplementalLyrics | null> {
+  if (!candidate?.id || !candidate.accesskey) return null
+  try {
+    const download = new URLSearchParams({ ver: '1', client: 'pc', id: String(candidate.id), accesskey: candidate.accesskey, fmt: 'krc', charset: 'utf8' })
+    const response = await fetchWithTimeout(`${KUGOU_LYRICS_API}/download?${download}`, { headers }, 3000, 1, signal)
+    if (!response.ok) return null
+    const payload = await response.json() as { content?: string }
+    const syncedLyrics = payload.content ? kugouTranslationFromKrc(payload.content) : null
+    return syncedLyrics ? { language: 'zh-Hans', label: '中文', kind: 'translation', syncedLyrics, source: '酷狗音乐 · 翻译' } : null
+  } catch { return null }
+}
+
+/** The original of one Kugou entry and, asked for at the same time, its translation. */
+async function downloadKugouLyrics(candidate: KugouLyricCandidate, track: NonNullable<PlaybackSnapshot['track']>, header: { name: string; artist: string }, signal?: AbortSignal) {
+  const [syncedLyrics, translation] = await Promise.all([downloadKugouCandidate(candidate, track, header, signal), downloadKugouTranslation(candidate, signal)])
+  return syncedLyrics ? { syncedLyrics, ...(translation ? { additionalTracks: [translation] } : {}) } : null
+}
+
 /**
  * Kugou files name their recording in an untimed `[ti:]` tag. A hash hit for
  * あたらよ「10月無口な君を忘れる」 downloaded "[ti:… (Piano ver.)]", 10 s
@@ -2428,9 +2524,9 @@ async function fetchKugouByKeyword(track: NonNullable<PlaybackSnapshot['track']>
       || Math.abs((left.item.duration ?? 0) - durationMs) - Math.abs((right.item.duration ?? 0) - durationMs))
     .slice(0, 3)
   const downloads = await Promise.allSettled(ranked.map(async ({ item, score }) => {
-    const syncedLyrics = await downloadKugouCandidate(item, track, { name: item.song!, artist: item.singer! }, signal)
-    return syncedLyrics
-      ? { syncedLyrics, plainLyrics: null, source: '酷狗音乐 · 搜索候选', confidence: score, matchedDurationMs: item.duration ?? 0 } satisfies LyricsResult
+    const lyrics = await downloadKugouLyrics(item, track, { name: item.song!, artist: item.singer! }, signal)
+    return lyrics
+      ? { ...lyrics, plainLyrics: null, source: '酷狗音乐 · 搜索候选', confidence: score, matchedDurationMs: item.duration ?? 0 } satisfies LyricsResult
       : null
   }))
   const results = downloads.flatMap(result => result.status === 'fulfilled' && result.value ? [result.value] : [])
@@ -2474,10 +2570,10 @@ async function fetchKugouByFileHash(track: NonNullable<PlaybackSnapshot['track']
       .sort((a, b) => Math.abs((a.duration ?? 0) - durationMs) - Math.abs((b.duration ?? 0) - durationMs))
       .slice(0, 3)
     for (const lyricCandidate of lyricCandidates) {
-      const syncedLyrics = await downloadKugouCandidate(lyricCandidate, track, { name: match.song.SongName, artist: match.song.SingerName }, signal)
-      if (!syncedLyrics) continue
+      const lyrics = await downloadKugouLyrics(lyricCandidate, track, { name: match.song.SongName, artist: match.song.SingerName }, signal)
+      if (!lyrics) continue
       return {
-        syncedLyrics, plainLyrics: null, source: '酷狗音乐 · 搜索候选', confidence: match.score,
+        ...lyrics, plainLyrics: null, source: '酷狗音乐 · 搜索候选', confidence: match.score,
         matchedDurationMs: lyricCandidate.duration || (match.song.Duration ?? 0) * 1000
       } satisfies LyricsResult
     }
@@ -2548,14 +2644,15 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
   const durationMs = referenceDurationMs(track)
   const setKey = lyricsCacheKey(track, Boolean(spotifyAccessToken))
   const preferredSource = options.preferredSource
-  // The merged result depends on the chosen source; the provider results do not.
-  const key = preferredSource ? `${setKey}\0source:${preferredSource}` : setKey
+  const preferredTranslation = options.preferredTranslation
+  // The merged result depends on the chosen sources; the provider results do not.
+  const key = `${setKey}${preferredSource ? `\0source:${preferredSource}` : ''}${preferredTranslation ? `\0translation:${preferredTranslation}` : ''}`
   // A source switch, or a song whose saved source differs from the automatic
   // choice (e.g. after the next-song prefetch), re-ranks what is already known.
-  if (options.reuseProviderResults || (preferredSource && !bypassCache && !cache.has(key))) {
+  if (options.reuseProviderResults || ((preferredSource || preferredTranslation) && !bypassCache && !cache.has(key))) {
     const known = providerSets.get(setKey)
     if (known && Date.now() - known.at < PROVIDER_SET_TTL_MS) {
-      const reassembled = await assembleProviderSet(known, track, durationMs, preferredSource)
+      const reassembled = await assembleProviderSet(known, track, durationMs, preferredSource, preferredTranslation)
       if (reassembled?.syncedLyrics && isTimedLyrics(reassembled.syncedLyrics) && !reassembled.transient) remember(key, reassembled)
       return reassembled
     }
@@ -2660,7 +2757,7 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
       providerSets.set(setKey, set)
       if (providerSets.size > MAX_PROVIDER_SETS) providerSets.delete(providerSets.keys().next().value!)
     }
-    const result = await assembleProviderSet(set, track, durationMs, preferredSource)
+    const result = await assembleProviderSet(set, track, durationMs, preferredSource, preferredTranslation)
     // Never let a temporary provider outage permanently cache away a language
     // track or a more reliable timing quorum. The renderer may display this
     // partial generation immediately and schedules one bounded retry.

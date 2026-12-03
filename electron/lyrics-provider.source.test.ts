@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { describeAvailableSources, isLyricsSourceId, lyricsSourceId, mergeProviderSet, type LyricsResult } from './lyrics-provider'
+import { deflateSync } from 'node:zlib'
+import { describeAvailableSources, isLyricsSourceId, kugouTranslationFromKrc, lyricsSourceId, mergeProviderSet, type LyricsResult } from './lyrics-provider'
 
 const words = ['夜の底で歌う声が', '遠く響いていた', '君の名前を呼んで', '朝を待っていた', '変わらない景色の中', '僕らは歩いていた', '言葉にならないまま', '春が過ぎていった',
   '窓の外に降る雨が', '静かに止んでいた', '忘れかけた約束を', 'まだ覚えていた']
@@ -36,6 +37,65 @@ describe('choosing a lyrics source', () => {
       expect(forced?.syncedLyrics?.split('\n')[0]).toBe(chosen.syncedLyrics!.split('\n')[0])
     }
     expect(automatic?.syncedLyrics).toBeTruthy()
+  })
+
+  describe('with a translation from two providers', () => {
+    const translated = (prefix: string, count = words.length) => words.slice(0, count).map((_, index) => `${prefix}第${index + 1}句`)
+    const neteaseTrack = (shiftMs: number, count?: number) => ({ language: 'zh-Hans', label: '中文', kind: 'translation' as const,
+      syncedLyrics: lrc(shiftMs, translated('网易译文', count)), source: '网易云音乐 · 翻译' })
+    const kugouTrack = (shiftMs: number, count?: number) => ({ language: 'zh-Hans', label: '中文', kind: 'translation' as const,
+      syncedLyrics: lrc(shiftMs, translated('酷狗译文', count)), source: '酷狗音乐 · 翻译' })
+    const both = (neteaseCount?: number, kugouCount?: number) => [null, lrclib,
+      result('网易云音乐 · 搜索候选', 300, { additionalTracks: [neteaseTrack(300, neteaseCount)] }),
+      result('酷狗音乐 · 搜索候选', -500, { additionalTracks: [kugouTrack(-500, kugouCount)] })]
+    const chinese = (merged: LyricsResult | null) => merged?.additionalTracks?.find(track => track.language === 'zh-Hans')
+    const rows = (merged: LyricsResult | null) => chinese(merged)!.syncedLyrics!.split('\n').map(row => row.replace(/^\[[^\]]+\]/, ''))
+
+    it('lists the providers that have one, with the lines each translates', () => {
+      expect(mergeProviderSet(both(12, 9), 130_000, 'ja')?.availableTranslations).toEqual([{ id: 'netease', lines: 12 }, { id: 'kugou', lines: 9 }])
+      expect(mergeProviderSet([null, lrclib, kugou], 130_000, 'ja')?.availableTranslations).toBeUndefined()
+    })
+
+    it('keeps the automatic choice as it was when no source is chosen', () => {
+      expect(rows(mergeProviderSet(both(), 130_000, 'ja')).every(row => row.startsWith('网易译文'))).toBe(true)
+    })
+
+    it('lets the translation follow the chosen source: the wording changes with the version', () => {
+      const withKugou = mergeProviderSet(both(), 130_000, 'ja', 'kugou')
+      expect(rows(withKugou).every(row => row.startsWith('酷狗译文'))).toBe(true)
+      expect(lyricsSourceId(chinese(withKugou)?.source)).toBe('kugou')
+      expect(rows(mergeProviderSet(both(), 130_000, 'ja', 'netease')).every(row => row.startsWith('网易译文'))).toBe(true)
+      // A source without a translation of its own leaves the automatic one.
+      expect(rows(mergeProviderSet(both(), 130_000, 'ja', 'lrclib')).every(row => row.startsWith('网易译文'))).toBe(true)
+    })
+
+    it('fills the gaps of the chosen source\'s translation from the others, and does not follow a sparse one', () => {
+      const partial = rows(mergeProviderSet(both(12, 8), 130_000, 'ja', 'kugou'))
+      expect(partial).toHaveLength(12)
+      expect(partial.slice(0, 8).every(row => row.startsWith('酷狗译文'))).toBe(true)
+      expect(partial.slice(8).every(row => row.startsWith('网易译文'))).toBe(true)
+      // Three lines of twelve is under half of the fullest: the automatic choice stays.
+      expect(rows(mergeProviderSet(both(12, 3), 130_000, 'ja', 'kugou')).slice(0, 3).every(row => row.startsWith('网易译文'))).toBe(true)
+    })
+
+    it('shows a chosen translation source alone, whatever the source of the original', () => {
+      for (const source of [undefined, 'lrclib', 'netease', 'kugou'] as const) {
+        const chosen = mergeProviderSet(both(12, 8), 130_000, 'ja', source, 'kugou')
+        expect(lyricsSourceId(chosen?.source)).toBe(source ?? lyricsSourceId(mergeProviderSet(both(12, 8), 130_000, 'ja')?.source))
+        expect(rows(chosen)).toHaveLength(8)
+        expect(rows(chosen).every(row => row.startsWith('酷狗译文'))).toBe(true)
+        expect(chosen?.preferredTranslationUnavailable).toBeUndefined()
+      }
+      const sparse = mergeProviderSet(both(12, 3), 130_000, 'ja', undefined, 'kugou')
+      expect(rows(sparse)).toEqual(['酷狗译文第1句', '酷狗译文第2句', '酷狗译文第3句'])
+    })
+
+    it('says so when the chosen translation source has none, and shows the automatic choice', () => {
+      const chosen = mergeProviderSet([null, lrclib, netease, kugou], 130_000, 'ja', undefined, 'kugou')
+      expect(chosen?.preferredTranslationUnavailable).toBe(true)
+      expect(chinese(chosen)?.syncedLyrics).toContain('译文第1句')
+      expect(mergeProviderSet([null, lrclib, netease, kugou], 130_000, 'ja', undefined, 'netease')?.preferredTranslationUnavailable).toBeUndefined()
+    })
   })
 
   it('still attaches the translation from another provider to the chosen timeline', () => {
@@ -96,5 +156,37 @@ describe('choosing a lyrics source', () => {
     // The same words in a 45 s clip: not the same song length.
     const clip = result('网易云音乐 · 搜索候选', 0, { matchedDurationMs: 45_000, additionalTracks: translationOf(words) })
     expect(mergeProviderSet([null, video, clip, null], 145_000, 'ja')?.additionalTracks?.some(track => track.language === 'zh-Hans')).toBeFalsy()
+  })
+})
+
+describe('the translation inside a Kugou file', () => {
+  const KEY = [64, 71, 97, 119, 94, 50, 116, 71, 81, 54, 49, 45, 206, 210, 110, 105]
+  /** A file as Kugou sends it: "krc1", then the compressed text scrambled with the key, all as base64. */
+  const krc = (text: string, magic = 'krc1') => Buffer.concat([Buffer.from(magic, 'latin1'),
+    Buffer.from(deflateSync(Buffer.from(text, 'utf8')).map((byte, at) => byte ^ KEY[at % KEY.length]))]).toString('base64')
+  const language = (content: unknown) => `[language:${Buffer.from(JSON.stringify({ content, version: 1 })).toString('base64')}]`
+  const sung = ['夜の底で歌う声が', '遠く響いていた', '君の名前を呼んで', '朝を待っていた', '変わらない景色の中']
+  const body = sung.map((line, index) => `[${12_000 + index * 9000},4000]<0,400,0>${line}`).join('\r\n')
+  const translated = [['夜的深处有歌声'], ['远远地回响'], [''], ['等待着清晨'], ['在不变的风景里']]
+  const romanised = sung.map(() => ['ro ', 'ma ', 'ji'])
+
+  it('is read as timed lines, each at the start of the sung line it belongs to; empty ones are left out', () => {
+    const file = krc(`[id:$00000000]\r\n[ti:stand-in]\r\n${language([{ type: 0, language: 0, lyricContent: romanised }, { type: 1, language: 0, lyricContent: translated }])}\r\n${body}\r\n`)
+    expect(kugouTranslationFromKrc(file)?.split('\n')).toEqual([
+      '[00:12.00]夜的深处有歌声', '[00:21.00]远远地回响', '[00:39.00]等待着清晨', '[00:48.00]在不变的风景里'])
+  })
+
+  it.each([
+    ['there is no translation, only a romanisation', krc(`${language([{ type: 0, lyricContent: romanised }])}\n${body}`)],
+    ['there is no language tag', krc(body)],
+    ['the translation has another number of lines than the song', krc(`${language([{ type: 1, lyricContent: translated.slice(1) }])}\n${body}`)],
+    ['the lines are not Chinese', krc(`${language([{ type: 1, lyricContent: sung.map(() => ['a line in English']) }])}\n${body}`)],
+    ['fewer than four lines are translated', krc(`${language([{ type: 1, lyricContent: [['一'], ['二'], ['三'], [''], ['']] }])}\n${body}`)],
+    ['the tag is not what it should be', krc(`[language:bm90IGpzb24=]\n${body}`)],
+    ['the file is of another kind', krc(body, 'lrc0')],
+    ['the file is the plain format', Buffer.from('[00:12.00]夜の底で歌う声が').toString('base64')],
+    ['the file is nothing', '']
+  ])('is nothing when %s', (_what, file) => {
+    expect(kugouTranslationFromKrc(file)).toBeNull()
   })
 })

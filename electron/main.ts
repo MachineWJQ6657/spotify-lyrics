@@ -2084,17 +2084,18 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     if (!result.accepted) throw new Error(t('Spotify 控制请求尚未完成，请稍后再调整进度'))
     setTimeout(() => void refreshPlayback().catch(() => undefined), 180)
   })
-  ipcMain.handle('lyrics:fetch', async (_event, track, options?: { bypassCache?: boolean; preferredSource?: unknown; reuseProviderResults?: boolean }) => {
+  ipcMain.handle('lyrics:fetch', async (_event, track, options?: { bypassCache?: boolean; preferredSource?: unknown; preferredTranslation?: unknown; reuseProviderResults?: boolean }) => {
     const preferredSource = isLyricsSourceId(options?.preferredSource) ? options.preferredSource : undefined
+    const preferredTranslation = isLyricsSourceId(options?.preferredTranslation) ? options.preferredTranslation : undefined
     const lyricsFetchStartedAt = Date.now()
     qaLog(`lyrics request: ${track?.artist ?? 'unknown'} - ${track?.name ?? 'unknown'}; spotifyDuration=${track?.durationMs ?? 0}; sourceDuration=${track?.sourceDurationMs ?? track?.durationMs ?? 0}`)
     // An explicit retry always asks the providers again.
     // The prefetch holds the automatic choice; a chosen source re-ranks the
     // provider results it left behind instead.
-    const prefetched = options?.bypassCache || preferredSource ? null : await nextTrackPrefetcher.take(track).catch(() => null)
+    const prefetched = options?.bypassCache || preferredSource || preferredTranslation ? null : await nextTrackPrefetcher.take(track).catch(() => null)
     if (prefetched) qaLog(`lyrics: prefetched before the song change (${prefetched.source})`)
     const result = prefetched ?? await fetchLyrics(track, await spotify.getAccessToken().catch(() => null), Boolean(options?.bypassCache),
-      { preferredSource, reuseProviderResults: options?.reuseProviderResults === true })
+      { preferredSource, preferredTranslation, reuseProviderResults: options?.reuseProviderResults === true })
     const lyricsDurationMs = track?.sourceDurationMs ?? track?.durationMs
     const stats = timedLyricsStats(result?.syncedLyrics, lyricsDurationMs)
     const durationRatio = result?.matchedDurationMs && lyricsDurationMs ? result.matchedDurationMs / lyricsDurationMs : 1

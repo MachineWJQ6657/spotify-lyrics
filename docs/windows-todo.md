@@ -14,8 +14,10 @@ Where things stand on 2026-12-02:
   `main` now carries **0.5.2**: the Windows copy on that machine was deployed from it with `scripts/qa/deploy.ps1`.
   The user then asked for the release and for automatic updates on Windows ("发布并做更新"): `main` carries
   **0.5.3** with the Windows installer part (section 1) and a smaller package.
-- Section 1 is done. Section 2 (the first release of both systems together) is under way from the Windows
-  session: the workflow run by hand first, then the tag `v0.5.3`.
+- Section 1 is done, and so is the first release: the workflow was run by hand on `main` (both jobs passed, the
+  runner's Windows package included), then the tag `v0.5.3` was pushed and the release published with the
+  packages of both systems, `latest.yml` (with its size) and `latest-mac.yml`. Macs with 0.5.1 installed should
+  take it by themselves: see that one does. No installed Windows copy exists yet to take a later release.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.

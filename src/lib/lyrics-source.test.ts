@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { LyricsDocument } from '../types'
-import { lyricsSourceIdOf, sourceOptions } from './lyrics-source'
+import { lyricsSourceIdOf, sourceOptions, translationOptions } from './lyrics-source'
 
 const document = (source: string, extra: Partial<LyricsDocument> = {}): LyricsDocument => ({
   trackId: 't', tracks: [{ id: 'o', language: 'ja', label: '日本語', kind: 'original', source, lines: [{ startMs: 1, text: 'a' }] }], ...extra })
@@ -43,5 +43,43 @@ describe('lyrics source menu', () => {
   it('has no provider in use for untimed or missing lyrics', () => {
     expect(sourceOptions(null).some(option => option.inUse)).toBe(false)
     expect(sourceOptions({ trackId: 't', tracks: [], untimedOriginal: { text: 'x', language: 'ja', source: 'Spotify' } }).some(option => option.inUse)).toBe(false)
+  })
+})
+
+describe('translation source rows of the menu', () => {
+  const zh = (source: string, id = 't-zh') => ({ id, language: 'zh-Hans', label: '中文', kind: 'translation' as const, source, lines: [{ startMs: 1, text: '甲' }] })
+  const withTranslation = (source: string, extra: Partial<LyricsDocument> = {}): LyricsDocument => {
+    const base = document('LRCLIB · 元数据匹配', extra)
+    return { ...base, tracks: [...base.tracks, zh(source)] }
+  }
+
+  it('lists the providers with their lines, marks the one in use and the choice, and never Spotify', () => {
+    const options = translationOptions(withTranslation('酷狗音乐 · 翻译', { translationPreference: 'kugou',
+      availableTranslations: [{ id: 'netease', lines: 40 }, { id: 'kugou', lines: 38 }] }))
+    expect(options.map(option => [option.id, option.available, option.lines, option.inUse, option.chosen])).toEqual([
+      ['lrclib', false, undefined, false, false], ['netease', true, 40, false, false], ['kugou', true, 38, true, true]])
+  })
+
+  it('offers every provider for a song looked up before translations were listed', () => {
+    const options = translationOptions(withTranslation('网易云音乐 · 翻译 + 缺行补全'))
+    expect(options.map(option => option.id)).toEqual(['lrclib', 'netease', 'kugou'])
+    expect(options.every(option => option.available)).toBe(true)
+    expect(options.find(option => option.inUse)?.id).toBe('netease')
+  })
+
+  it('keeps the rows while a chosen source turned out to have nothing', () => {
+    const options = translationOptions(document('LRCLIB · 元数据匹配', { translationPreference: 'kugou', translationUnavailable: true }))
+    expect(options.find(option => option.chosen)?.id).toBe('kugou')
+  })
+
+  it('is empty where a translation source means nothing', () => {
+    expect(translationOptions(null)).toEqual([])
+    // No translation and none on offer.
+    expect(translationOptions(document('LRCLIB · 元数据匹配'))).toEqual([])
+    // Chinese lyrics.
+    const chinese = withTranslation('网易云音乐 · 翻译')
+    expect(translationOptions({ ...chinese, tracks: chinese.tracks.map(track => track.kind === 'original' ? { ...track, language: 'zh-Hans' } : track) })).toEqual([])
+    // A translation the user supplied: no lookup replaces it.
+    expect(translationOptions(withTranslation('song.zh.lrc', { userEditedTrackIds: ['t-zh'] }))).toEqual([])
   })
 })

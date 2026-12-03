@@ -553,16 +553,20 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
       // being changed (then the providers' known results are re-ranked).
       const sourceBaseline = requestBaseline?.trackId === latestTrack.id ? requestBaseline : cached
       const preferredSource = sourceBaseline?.sourcePreference
+      const preferredTranslation = sourceBaseline?.translationPreference
       const reuseProviderResults = latest.sourceSwitchToken === lyricsRetryToken
-      const sourceFields = (result: { availableSources?: LyricsDocument['availableSources']; preferredSourceUnavailable?: boolean; transient?: boolean } | null) => ({
+      const sourceFields = (result: { availableSources?: LyricsDocument['availableSources']; preferredSourceUnavailable?: boolean; availableTranslations?: LyricsDocument['availableTranslations']; preferredTranslationUnavailable?: boolean; transient?: boolean } | null) => ({
         ...(result && !result.transient ? { translationRecheck: TRANSLATION_RECHECK_REVISION } : {}),
         ...(preferredSource ? { sourcePreference: preferredSource } : {}),
         ...(preferredSource && sourceBaseline?.sourceChosenBy ? { sourceChosenBy: sourceBaseline.sourceChosenBy } : {}),
         ...(sourceBaseline?.sourceTrials ? { sourceTrials: sourceBaseline.sourceTrials } : {}),
         ...(result?.availableSources?.length ? { availableSources: result.availableSources } : {}),
-        ...(result?.preferredSourceUnavailable ? { sourceUnavailable: true } : {})
+        ...(result?.preferredSourceUnavailable ? { sourceUnavailable: true } : {}),
+        ...(preferredTranslation ? { translationPreference: preferredTranslation } : {}),
+        ...(result?.availableTranslations?.length ? { availableTranslations: result.availableTranslations } : {}),
+        ...(result?.preferredTranslationUnavailable ? { translationUnavailable: true } : {})
       })
-      window.syllable.lyrics.fetch(latestTrack, { bypassCache: bypassProviderCache && !reuseProviderResults, preferredSource, reuseProviderResults }).then(async result => {
+      window.syllable.lyrics.fetch(latestTrack, { bypassCache: bypassProviderCache && !reuseProviderResults, preferredSource, preferredTranslation, reuseProviderResults }).then(async result => {
         if (!requestIsCurrent()) return
         sungAsked = undefined
         if (!result?.syncedLyrics) {

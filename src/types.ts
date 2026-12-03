@@ -32,6 +32,15 @@ export interface LyricsDocument {
     agrees?: boolean }>
   /** The chosen source had no timed lyrics at the last lookup; the automatic choice is shown. */
   sourceUnavailable?: boolean
+  /**
+   * The user's choice of where the Chinese translation comes from; absent = automatic: the translation of the
+   * original's own provider when that was chosen, else the fullest, with gaps filled from the others.
+   */
+  translationPreference?: LyricsSourceId
+  /** Providers that had a Chinese translation for this song at the last lookup, with the lines each translates. */
+  availableTranslations?: Array<{ id: LyricsSourceId; lines: number }>
+  /** The chosen translation source had none at the last lookup; the automatic choice is shown. */
+  translationUnavailable?: boolean
   /** Who set sourcePreference: the user in the menu, or listening calibration after another source proved inconsistent. */
   sourceChosenBy?: 'user' | 'listening'
   /** Listening's verdict per provider timeline for this song; an inconsistent source is not listened to again. */

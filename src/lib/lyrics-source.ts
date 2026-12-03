@@ -1,5 +1,6 @@
 import type { LyricsDocument, LyricsSourceId } from '../types'
 import { tk } from './i18n'
+import { isUserOwnedTrack } from './user-tracks'
 
 /** Providers offered in the source menu, in the order they are listed. */
 export const LYRICS_SOURCES: ReadonlyArray<{ id: LyricsSourceId; label: string; prefix: string }> = [
@@ -43,6 +44,40 @@ export function sourceOptions(document: LyricsDocument | null): SourceOption[] {
     if (item.id === 'spotify' && !found && document?.sourcePreference !== 'spotify') return []
     return [{ id: item.id, label: item.label, lines: found?.lines, available: known ? Boolean(found) : true,
       chosen: document?.sourcePreference === item.id, inUse: inUse === item.id, differs: found?.agrees === false }]
+  })
+}
+
+export interface TranslationOption {
+  id: LyricsSourceId
+  label: string
+  /** Lines this provider's translation covers; undefined when not looked up yet. */
+  lines?: number
+  /** False only when a lookup showed the provider has no Chinese translation for this song. */
+  available: boolean
+  /** The user's saved choice. */
+  chosen: boolean
+  /** The provider whose wording leads the translation on screen now. */
+  inUse: boolean
+}
+
+/**
+ * Rows of the menu's second part, where the Chinese translation comes from. Empty when the song has no use for it:
+ * no lyrics, Chinese lyrics, or a translation the user supplied (which no lookup replaces). Spotify gives no
+ * translations and is never listed.
+ */
+export function translationOptions(document: LyricsDocument | null): TranslationOption[] {
+  const original = document?.untimedOriginal ? undefined : document?.tracks.find(track => track.kind === 'original')
+  if (!document || !original?.lines.length || original.language.startsWith('zh')) return []
+  const shown = document.tracks.find(track => track.kind === 'translation' && track.language.startsWith('zh'))
+  if (shown && isUserOwnedTrack(shown, document)) return []
+  const known = document.availableTranslations
+  if (!known?.length && !shown && !document.translationPreference) return []
+  const inUse = lyricsSourceIdOf(shown?.source)
+  return LYRICS_SOURCES.flatMap(item => {
+    if (item.id === 'spotify') return []
+    const found = known?.find(entry => entry.id === item.id)
+    return [{ id: item.id, label: item.label, lines: found?.lines, available: known ? Boolean(found) : true,
+      chosen: document.translationPreference === item.id, inUse: inUse === item.id }]
   })
 }
 

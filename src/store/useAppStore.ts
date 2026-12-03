@@ -80,6 +80,8 @@ interface AppState {
   retryCurrentLyrics(): void
   /** Picks the provider for the current song's timed original (null = automatic) and looks it up again. */
   setLyricsSource(source: LyricsSourceId | null, chosenBy?: 'user' | 'listening'): void
+  /** Where the Chinese translation of the song on now comes from; null = automatic. Looks the song up again from what the providers already gave. */
+  setTranslationSource(source: LyricsSourceId | null): void
   /** Records what listening found for one provider's timeline of a song. */
   recordSourceTrial(trackId: string, source: LyricsSourceId, verdict: 'consistent' | 'inconsistent' | 'unmeasurable'): void
   /** Forgets listening's per-source verdicts for a song ("立即重新校准"). */
@@ -452,6 +454,25 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     // saved copy stored an empty entry, or replaced the last good lyrics.
     const library = stored ? { ...state.library, [trackId]: stored === baseline ? pending! : { ...stored, providerRevision: undefined } } : state.library
     return { library, lyrics: pending, lyricsRetryToken: state.lyricsRetryToken + 1 }
+  }),
+  setTranslationSource: source => set(state => {
+    const track = state.playback?.track
+    if (!track || state.demoMode) return state
+    const stored = state.library[track.id]
+    const baseline = state.lyrics?.trackId === track.id ? state.lyrics : stored
+    const now = Date.now()
+    // Only the translation changes: the original, its timing and every calibration made against it stay.
+    const choose = (document: LyricsDocument): LyricsDocument => {
+      const next: LyricsDocument = { ...document, providerRevision: undefined, updatedAt: now }
+      if (source) next.translationPreference = source
+      else delete next.translationPreference
+      delete next.translationUnavailable
+      return next
+    }
+    const pending = choose(baseline ?? { trackId: track.id, track, tracks: [] })
+    const library = stored ? { ...state.library, [track.id]: stored === baseline ? savedDocument(pending) : choose(stored) } : state.library
+    const lyricsRetryToken = state.lyricsRetryToken + 1
+    return { library, lyrics: pending, lyricsRetryToken, sourceSwitchToken: lyricsRetryToken, sourceSwitchTrackId: track.id }
   }),
   setLyricsSource: (source, chosenBy = 'user') => set(state => {
     const track = state.playback?.track

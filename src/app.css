@@ -166,6 +166,9 @@ body, button, input, textarea, select { font-family: 'Segoe UI Variable Text', '
 .source-popover > button small { color: var(--sy-text-3); font-size: 11px; }
 .source-popover > button > svg { flex: none; color: var(--sy-accent); }
 .source-popover > button.chosen strong { color: var(--sy-accent-text); }
+.source-popover > .source-popover-second { margin-top: 4px; padding-top: 12px; border-top: 1px solid var(--sy-stroke); border-radius: 0; }
+.source-popover > .source-popover-fold > svg { color: var(--sy-text-3); transition: transform .15s ease; }
+.source-popover > .source-popover-fold > svg.turned { transform: rotate(180deg); }
 .source-popover-note { margin: 4px 10px 6px; color: var(--sy-warn); font-size: 11px; line-height: 1.5; }
 .source-popover > .source-popover-search { justify-content: flex-start; gap: 8px; margin-top: 4px; padding-top: 10px; border-top: 1px solid var(--sy-stroke); border-radius: 0 0 10px 10px; color: var(--sy-text-2); font-size: 12px; }
 .source-popover > .source-popover-search > svg { color: var(--sy-text-3); }

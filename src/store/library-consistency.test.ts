@@ -77,6 +77,27 @@ describe('the view and the saved library stay in step', () => {
     expect(state.lyrics?.untimedOriginal).toBeTruthy()
   }))
 
+  it('saves a translation source choice and asks for a lookup that keeps everything tuned to the original', () => withStore(() => {
+    const saved = document('playing', 10, { offsetMs: 300, sourcePreference: 'lrclib', sourceChosenBy: 'user', sourceTrials: { lrclib: 'consistent' }, translationUnavailable: true })
+    useAppStore.setState({ playback, demoMode: false, lyrics: saved, library: { playing: saved } })
+    const token = useAppStore.getState().lyricsRetryToken
+    useAppStore.getState().setTranslationSource('kugou')
+    let state = useAppStore.getState()
+    for (const copy of [state.lyrics!, state.library.playing]) {
+      expect(copy).toMatchObject({ translationPreference: 'kugou', providerRevision: undefined, offsetMs: 300, sourcePreference: 'lrclib', sourceTrials: { lrclib: 'consistent' } })
+      expect(copy.translationUnavailable).toBeUndefined()
+      expect(copy.tracks).toBe(saved.tracks)
+    }
+    // Looked up again from what the providers already gave, as a source switch is.
+    expect(state.lyricsRetryToken).toBe(token + 1)
+    expect(state.sourceSwitchToken).toBe(token + 1)
+    useAppStore.getState().setTranslationSource(null)
+    state = useAppStore.getState()
+    expect(state.lyrics?.translationPreference).toBeUndefined()
+    expect(state.library.playing.translationPreference).toBeUndefined()
+    expect(state.library.playing.sourcePreference).toBe('lrclib')
+  }))
+
   it('applies a source choice to the saved copy and the view alike', () => withStore(() => {
     const saved = document('playing', 10, { offsetMs: 300, sourceTrials: { lrclib: 'inconsistent' } })
     useAppStore.setState({ playback, demoMode: false, lyrics: saved, library: { playing: saved } })

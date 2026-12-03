@@ -123,7 +123,7 @@ const checks = {
   triedSourcesStatus: renderer.includes('function sourceTrialsSummary(') && renderer.includes('__syllableListenQa'),
   libraryBackup: renderer.includes('function parseLibraryBackup(') && renderer.includes('function mergeLibraryBackup(') && renderer.includes('导入备份') && /Syllable 资料库备份/.test(main),
   // 0.4.67: the lyrics and control-bar windows close only on quit (no default menu accelerators, Alt+F4 refused), close() waits for an in-flight worker stop, the control bar returns after a suppression, a reveal keeps the remembered window state, recent updates on the help page.
-  overlayWindowsStayOpen: /Menu\.setApplicationMenu\(null\)/.test(main) && (main.match(/\.on\(["']close["'], \(?event\)? => \{\s*if \(!quitting\) event\.preventDefault\(\)/g) ?? []).length >= 2,
+  overlayWindowsStayOpen: /Menu\.setApplicationMenu\((null|process\.platform === ["']darwin["'] \?[\s\S]{0,800}?\]\) : null)\)/.test(main) && (main.match(/\.on\(["']close["'], \(?event\)? => \{\s*if \(!quitting\) event\.preventDefault\(\)/g) ?? []).length >= 2,
   quitWaitsForWorkerStop: native.includes('this.stopping') && /await Promise\.all\(\[\.\.\.this\.stopping\]\)/.test(native),
   controlsResumeAndWindowState: main.includes('function resumeControlsAfterSuppression(') && main.includes('function mainWindowReachable(') && main.includes('mainWindowMaximizePending'),
   recentUpdates: renderer.includes('function releasedEntries(') && renderer.includes('最近更新') && /\.nav-item \.nav-news/.test(rendererCss) && renderer.includes('function coverTile('),
@@ -257,7 +257,7 @@ const checks = {
   acousticSafety: main.includes('captureDurationMs') && main.includes('invalidatedAtMs') && main.includes('audio-sync:observation'),
   acousticEndpointSafety: main.includes('value.capturedAtMs < this.latestCaptureMs') && main.includes('this.latestCaptureMs = value.capturedAtMs') && renderer.includes('unconfirmed-end'),
     experimentalAudioUi: renderer.includes('本地人声对齐') && renderer.includes('AUDIO ALIGNMENT') && main.includes('audio-sync:vocal'),
-  closeToTray: main.includes('close-to-tray:') && main.includes('mainWindow?.hide()') && main.includes('new Tray(iconPath)'),
+  closeToTray: main.includes('close-to-tray:') && main.includes('mainWindow?.hide()') && /new Tray\((iconPath|process\.platform === ["']darwin["'] \? macTrayImage\(\) : iconPath)\)/.test(main),
   trayIconAssets: ['icon.ico', 'icon.png'].every(name => fs.existsSync(path.join(directory, 'resources', name))),
   secondaryContrast: /-webkit-text-stroke:\s*1\.5px #121212/.test(rendererCss) && rendererCss.includes('.no-background.effect-none .overlay-secondary'),
   overlayStartupBarrier: main.includes('overlayRendererReady, overlaySettingsReady') && main.includes('overlay:restore') && renderer.includes('receivedSettings'),

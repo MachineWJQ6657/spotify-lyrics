@@ -10,10 +10,15 @@ Where things stand on 2026-12-02:
 - `main` holds the macOS package, the macOS updater, the changes of section 3 and the translation sources of
   section 4. All of it was built and tried on the Mac only; on Windows nothing but the tests in CI has seen
   it.
-- The version is still 0.5.1 and no release has been published. The Release workflow has never run, neither for a
-  tag nor by hand.
-- In order: sections 3 and 4 (look, confirm), section 1 (build the Windows installer part), then section 2 (bump
-  the version and release both systems together).
+- **2026-12-02, from Windows:** sections 3 and 4 were gone through on the Windows machine (results below), and
+  `main` now carries **0.5.2**: the Windows copy on that machine was deployed from it with `scripts/qa/deploy.ps1`.
+  No tag was pushed and no release has been published; the Release workflow has still never run. Publishing
+  packages is the user's decision: ask before pushing a tag.
+- Still to do, in order: section 1 (the Windows installer part of the updater), then section 2 (release both
+  systems together, under a version above the one the Macs have installed).
+- Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
+  (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
+  `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.
 
 The rule of the port still holds the other way round: nothing here may change how the macOS build behaves. Code for
 one system sits behind a check of `process.platform`, and the tests of both systems run in CI.
@@ -95,21 +100,20 @@ Found on the Mac, and likely to matter on Windows as well:
 
 None of these should change anything on Windows; each is a place where that was reasoned, not seen.
 
-- [ ] The settings page looks as before: the row "自动更新" is absent (`supported` is false there).
-- [ ] `src/styles.css` ends with rules for macOS (`.platform-darwin …` and two font faces named
-  `Syllable Japanese Grid Mac`). The class is set only on a Mac. `scripts/verify-overlay-paint.cjs` and
-  `scripts/verify-overlay-contrast.cjs` should pass as before.
-- [ ] CI now runs the tests on macOS as well (`test-mac`). A change that breaks the Mac shows there; the Windows
+- [x] The settings page looks as before: no row "自动更新" (seen in the test instance).
+- [x] `src/styles.css` ends with rules for macOS (`.platform-darwin …`); the class is not set on Windows. Both
+  overlay checks pass (run them with Electron, not Node: `node_modules/electron/dist/electron.exe scripts/…`).
+- [x] CI now runs the tests on macOS as well (`test-mac`). A change that breaks the Mac shows there; the Windows
   session does not need a Mac to see it.
 
 - [ ] Listening calibration reads its Python through `ctcPythonPath()` now (`electron/audio-sync/local-ctc.ts`):
-  `ctc-runtime\Scripts\python.exe` on Windows as before. The lower size limit for that file is unchanged on
-  Windows. Confirm the model is still found.
-- [ ] `conditionsKey()` has a third argument that is false on Windows; the keys there (`f7e`, `f0p`, `w`) are as
-  before, and a saved library is read as before.
+  `ctc-runtime\Scripts\python.exe` on Windows as before. Its tests pass on Windows; a listening session with the
+  real model was **not** run after the change. Confirm the model is still found.
+- [x] `conditionsKey()`: the tests pass on Windows, and the user's library (saved by 0.5.1) loaded in 0.5.2
+  without an entry in `error.log`. No listening session was watched.
 - [ ] Texts go through `keyNames()`, which changes nothing off a Mac. `Ctrl+wheel` on the lyrics and `Ctrl+Enter`
   in the find box go through `commandKeyHeld()`, which is `event.ctrlKey` off a Mac.
-- [ ] Both READMEs now describe macOS as well.
+- [x] Both READMEs now describe macOS as well.
 
 ## 4. Translation sources (2026-12-02, both systems, tried on the Mac only)
 
@@ -134,14 +138,17 @@ What changed:
 
 To look at on Windows:
 
-- [ ] The menu, on a Japanese song that both NetEase and Kugou translate: both rows show a line count, choosing
-  one changes the translation on the page and on the desktop lyrics, and "自动选择" brings the merged one back.
+- [x] The menu, on a Japanese song that both NetEase and Kugou translate (39 lines each): choosing Kugou, then
+  NetEase, then "自动选择" changed the translation on the page each time and came back to the first text; the
+  chosen row carries "正在使用" and the song's `translationPreference` is saved. The desktop lyrics were not looked
+  at.
 - [ ] A song with Chinese lyrics, and one whose translation the user supplied: the menu shows no translation part.
-- [ ] How long a lookup takes with the extra Kugou requests. On the Mac it was not measured.
+- [x] A change of translation source took about 0.5 s on that song (provider results are reused). The first
+  lookup of a new song with the extra Kugou requests was not timed.
 - [ ] A library saved by 0.5.1 is read as before, and a choice made now is still there after a restart.
 - [ ] The menu's size and the fold at 100 % and 150 % scaling; the page was looked at on one Mac display only.
-- [ ] Not seen on either system: whether NetEase's and Kugou's translations of one song really differ line by
-  line. They came back as separate sources with the same number of lines on the one song tried.
+- [x] NetEase's and Kugou's translations do differ: on the song tried the two texts were not the same (compared
+  by fingerprint, 39 lines each), and the automatic choice equalled NetEase's.
 
 ## 5. Needed from the Windows machine
 

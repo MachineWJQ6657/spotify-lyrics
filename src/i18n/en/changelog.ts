@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.4': [
+    'A new lyric source, QQ Music: it is asked along with LRCLIB, NetEase Cloud Music and Kugou, and the best match of them all is chosen automatically. Its timeline can also be chosen by itself in the source menu next to the song title.',
+    'QQ Music\'s Chinese translations are read as well: "Chinese translation source" has a row for QQ Music, to use its translation alone, and with the automatic choice it fills lines the other sources leave out.',
+    'Songs already in the library are looked up once more the next time they play; after that the source menu shows QQ Music\'s line counts for them.'
+  ],
   '0.5.3': [
     'The Windows version updates itself as well: a copy put in place by the installer fetches the installer of a new release on GitHub, checks it, and installs it while nothing is playing and the main window is closed, then comes back in the tray. "Automatic updates" on the Settings page checks at once, or restarts into a version that has been fetched.',
     'When a new version has been fetched and Syllable is quit, it is installed after the quit, and the next start is the new version.',

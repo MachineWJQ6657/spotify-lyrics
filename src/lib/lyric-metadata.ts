@@ -4,7 +4,7 @@
 // so sung lines that merely begin with one of these words are untouched.
 const STAFF_ROLE = [
   // Writing, singing, production.
-  '作词', '作詞', '词', '詞', '曲', '作曲', '编曲', '編曲', '歌唱', '演唱', '原唱', '唄', '配唱', '制作人', '製作人', '监制', '監製', '出品人?', '发行', '發行', '制作发行',
+  '作词', '作詞', '词', '詞', '曲', '作曲', '编曲', '編曲', '歌唱', '演唱', '原唱', '唄', '配唱', '(?:歌曲|音乐|音樂|配唱|执行|執行|联合|聯合)?(?:制作人|製作人)', '监制', '監製', '出品人?', '发行', '發行', '制作发行',
   '统筹', '統籌', '企划', '企劃', '策划', '策劃', '专辑', '專輯',
   // Players, as provider credit blocks list them.
   '(?:电|電|木|低音|原声|原聲)?吉他手?', '贝斯手?', '貝斯手?', '鼓手?', '钢琴', '鋼琴', '键盘', '鍵盤', '合成器', '手风琴', '手風琴', '打击乐', '打擊樂',
@@ -15,7 +15,9 @@ const STAFF_ROLE = [
   'composer', 'lyricist', '(?:lyrics?|music|words)(?: by)?', 'vocals?', 'arrang(?:er|ed by)', 'produ(?:cer|ced by)', 'sound producer',
   '(?:written|composed|performed) by', 'mix(?:er|ed by|ing(?: engineer)?)', 'master(?:ing(?: engineer)?|ed by)',
   'recording(?: (?:&|and) mixing)? engineer', 'recorded(?: (?:&|and) mixed)? by', 'management',
-  'guitars?', 'bass', 'drums?', 'piano', 'keyboards?', 'percussion', 'programming', 'strings(?: direction| arrangement)?', '(?:1st |2nd )?violin', 'viola', 'cello',
+  // Publishers, as the Chinese services list them: "OP：" (original publisher), "SP：" (sub-publisher).
+  'OP', 'SP',
+  'guitars?', 'bass', 'drums?', 'piano', 'keyboards?', 'percussion', 'programming', 'strings(?: direction| arrange(?:ment|d by)?)?', 'mix(?:ing)? master(?:ing)?', '(?:1st |2nd )?violin', 'viola', 'cello',
   'マスタリング', 'ミキシング', 'ギター', 'ベース', 'ドラムス?', 'ピアノ', 'キーボード', 'ストリングス', 'プログラミング'
 ]
 const CREDIT_ROLE = `(?:${STAFF_ROLE.join('|')})`

@@ -2,6 +2,7 @@ import { isRomanizationOf } from '../src/lib/romaji-check'
 import type { PlaybackSnapshot } from './spotify'
 import { isLyricCredit } from '../src/lib/lyric-metadata'
 import { secondaryTrackShift } from '../src/lib/secondary-shift'
+import { simplifiedForm } from '../src/lib/chinese-forms'
 import { compareOriginalText, type TextReferenceCheck } from './lyrics-text-reference'
 import { inflateSync } from 'node:zlib'
 
@@ -14,9 +15,9 @@ export interface SupplementalLyrics {
 }
 
 /** A provider the user can pick as the timed original in the source menu. */
-export type LyricsSourceId = 'spotify' | 'lrclib' | 'netease' | 'kugou'
-export const LYRICS_SOURCE_IDS: readonly LyricsSourceId[] = ['spotify', 'lrclib', 'netease', 'kugou']
-const LYRICS_SOURCE_PREFIX: Record<LyricsSourceId, string> = { spotify: 'Spotify', lrclib: 'LRCLIB', netease: '网易云音乐', kugou: '酷狗音乐' }
+export type LyricsSourceId = 'spotify' | 'lrclib' | 'netease' | 'kugou' | 'qq'
+export const LYRICS_SOURCE_IDS: readonly LyricsSourceId[] = ['spotify', 'lrclib', 'netease', 'kugou', 'qq']
+const LYRICS_SOURCE_PREFIX: Record<LyricsSourceId, string> = { spotify: 'Spotify', lrclib: 'LRCLIB', netease: '网易云音乐', kugou: '酷狗音乐', qq: 'QQ音乐' }
 
 /** Which provider a result's `source` label belongs to (labels may carry suffixes). */
 export function lyricsSourceId(source: string | null | undefined): LyricsSourceId | undefined {
@@ -675,6 +676,19 @@ function isTimelineConsensusOutlier(result: LyricsResult, candidates: LyricsResu
   if (!disagreesWithTwo) return false
   return others.some((left, index) => others.slice(index + 1)
     .some(right => (offsetDistance(left, right) ?? Infinity) <= 1200))
+}
+
+/**
+ * One file under two names: most rows of the shorter timeline stand in the other with the same words at the same
+ * hundredth of a second. Two people who time a song by ear do not agree like that on more than a stray row.
+ */
+export function isTimelineCopy(left: LyricsResult, right: LyricsResult) {
+  const leftRows = timelineRows(left.syncedLyrics)
+  const rightRows = timelineRows(right.syncedLyrics)
+  const [fewer, more] = leftRows.length <= rightRows.length ? [leftRows, rightRows] : [rightRows, leftRows]
+  if (fewer.length < 4) return false
+  const stamped = new Set(more.map(row => `${row.timeMs}\0${row.text}`))
+  return fewer.filter(row => stamped.has(`${row.timeMs}\0${row.text}`)).length >= fewer.length * .6
 }
 
 function lrcTimestamp(milliseconds: number) {
@@ -1434,7 +1448,7 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
     parseTimedRows(item.syncedLyrics).map(row => row.text).join('\n'), spotifyText.plainLyrics!, spotifyText.source) : null
   const authoritativePlain = normalized.filter(item => item.source.startsWith('LRCLIB · 精确匹配')
     && (item.plainLyrics?.replace(/\s+/g, '').length ?? 0) >= 40)
-  const timed = normalized.filter(item => {
+  const everyTimed = normalized.filter(item => {
     if (!isTimedLyrics(item.syncedLyrics)) return false
     if (!durationPlausibleForPlayback(item, durationMs)) return false
     const evidence = textCheck(item)
@@ -1449,6 +1463,12 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
       candidateText
     ) >= .25)
   })
+  // QQ Music often carries the very file another provider has: it and Kugou belong to one company, and files travel
+  // between the Chinese services and LRCLIB. The rules below count timelines that agree with each other, and a copy
+  // is no second witness. It takes no part in choosing the timeline; its translation is still used, and its row of
+  // the source menu remains (the user who picks it gets the same timeline).
+  const fromQQ = (item: LyricsResult) => lyricsSourceId(item.source) === 'qq'
+  const timed = everyTimed.filter(item => !(fromQQ(item) && everyTimed.some(other => !fromQQ(other) && isTimelineCopy(item, other))))
   const preferredTimed = preferredScript ? timed.filter(item => dominantLyricScript(parseTimedRows(item.syncedLyrics)) === preferredScript) : []
   const strongestIdentity = Math.max(0, ...timed.map(item => item.confidence))
   // A title written in kana is direct evidence that a Han-only LRC is a
@@ -1552,10 +1572,17 @@ interface KugouLyricCandidate {
   id: string; accesskey: string; duration?: number; singer?: string; song?: string
 }
 
+interface QQSong {
+  mid?: string; name?: string; title?: string; interval?: number
+  singer?: Array<{ name?: string; title?: string }>; album?: { name?: string }
+}
+
 const LRCLIB_API = 'https://lrclib.net/api'
 const NETEASE_API = 'https://music.163.com/api'
 const KUGOU_SEARCH_API = 'https://songsearch.kugou.com/song_search_v2'
 const KUGOU_LYRICS_API = 'https://lyrics.kugou.com'
+const QQ_SEARCH_API = 'https://c.y.qq.com/soso/fcgi-bin/client_search_cp'
+const QQ_LYRICS_API = 'https://u.y.qq.com/cgi-bin/musicu.fcg'
 const headers = { 'User-Agent': 'Syllable/0.4.19 (desktop lyrics client)' }
 const cache = new Map<string, LyricsResult>()
 const inflight = new Map<string, Promise<LyricsResult | null>>()
@@ -1565,7 +1592,7 @@ const MAX_CACHE_ENTRIES = 80
 /** What each provider returned for one song, kept so switching source re-ranks without new requests. */
 interface ProviderSet {
   at: number
-  spotify: LyricsResult | null; lrclib: LyricsResult | null; netease: LyricsResult | null; kugou: LyricsResult | null
+  spotify: LyricsResult | null; lrclib: LyricsResult | null; netease: LyricsResult | null; kugou: LyricsResult | null; qq: LyricsResult | null
   transient: boolean
   instrumentalEvidence: boolean
   neteaseAnswered: boolean
@@ -1591,7 +1618,9 @@ export interface FetchLyricsOptions {
  * provider that is the same song. The user's own pick in the menu is not restricted.
  */
 export function describeAvailableSources(set: Partial<Record<LyricsSourceId, LyricsResult | null>>, automatic: LyricsResult | null, durationMs = 0) {
-  const text = (lrc: string | null | undefined) => parseTimedRows(lrc).map(row => alignmentText(row.text)).join('')
+  // The same words in traditional and in simplified characters are the same song: LRCLIB often has a Chinese song
+  // the first way and the Chinese providers the second.
+  const text = (lrc: string | null | undefined) => simplifiedForm(parseTimedRows(lrc).map(row => alignmentText(row.text)).join(''))
   const automaticText = text(automatic?.syncedLyrics)
   const agrees = (result: LyricsResult) => Boolean(automaticText) && durationPlausibleForPlayback(result, durationMs)
     && normalizedTextSimilarity(text(splitEmbeddedTranslation(result).syncedLyrics), automaticText) >= .75
@@ -1604,7 +1633,7 @@ async function assembleProviderSet(set: ProviderSet, track: NonNullable<Playback
   const preferredScript = KANA.test(track.name) ? 'ja' : undefined
   const supplemental = set.netease
   const forcedAvailable = Boolean(preferredSource && isTimedLyrics(set[preferredSource]?.syncedLyrics))
-  const mergedSet = mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou], durationMs, preferredScript, forcedAvailable ? preferredSource : undefined, preferredTranslation)
+  const mergedSet = mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou, set.qq], durationMs, preferredScript, forcedAvailable ? preferredSource : undefined, preferredTranslation)
   // Only a NetEase identity miss (romanized title/artist) warrants a lyric-text
   // lookup; a found NetEase entry already had its sibling entries checked.
   // A NetEase hit whose words disagree with the chosen original is a miss
@@ -1615,7 +1644,7 @@ async function assembleProviderSet(set: ProviderSet, track: NonNullable<Playback
     && normalizedTextSimilarity(joinedText(supplemental.syncedLyrics), joinedText(mergedSet.syncedLyrics)) >= .75)
   const neteaseMissed = set.neteaseAnswered && !neteaseAgrees
   const merged = neteaseMissed ? await enrichTranslationByLyricText(mergedSet, durationMs) : mergedSet
-  const automatic = forcedAvailable ? mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou], durationMs, preferredScript) : mergedSet
+  const automatic = forcedAvailable ? mergeProviderSet([set.spotify, set.lrclib, supplemental, set.kugou, set.qq], durationMs, preferredScript) : mergedSet
   const availableSources = describeAvailableSources(set, automatic, durationMs)
   const annotate = (value: LyricsResult): LyricsResult => ({
     ...value,
@@ -2593,6 +2622,157 @@ async function fetchKugouByFileHash(track: NonNullable<PlaybackSnapshot['track']
   return bestLyricsCandidate(results, durationMs)
 }
 
+/**
+ * What an addition to a QQ Music title has to say to name another recording. The catalogue lists one song many times
+ * over ("光年之外", "光年之外 (热爱版)", "光年之外 (G.E.M.重生版)", "晴天 (Live)", "たぶん (15秒片段)", a backing track
+ * with the sung version's words), and it also puts a Chinese rendering of a foreign title in the same brackets
+ * ("夜に駆ける (向夜晚奔去)"), which names nothing.
+ */
+const QQ_VERSION_WORDS = /版本?$|\bver(?:sion)?\b|バージョン|\bsize\b|片段|试听|試聽|铃声|鈴聲|ringtone|翻自|翻唱|\bcover\b|\bcos\b|カバー|remix|リミックス|\bmix\b|\bedit\b|\bdemo\b|\bdj\b|伴奏|纯音乐|純音樂|\binst\b|instrumental|off\s*vocal|演唱会|演唱會|音乐节|音樂節|艺术节|藝術節|巡演|(?:19|20)\d{2}|现场|現場|\blive\b|ライブ|\bpiano\b|ピアノ|钢琴|鋼琴|acoustic|アコースティック|弾き語り|orchestra|オーケストラ|karaoke|カラオケ|first take/i
+
+/** The additions to a title that name a recording: what stands in brackets and what follows a dash. */
+function qqVersionWords(title: string) {
+  const text = simplifiedForm(title.normalize('NFKC').toLowerCase())
+  return [...[...text.matchAll(/[([【]([^)\]】]+)[)\]】]/g)].map(match => match[1]), ...text.split(/\s+[-–—]\s+/).slice(1)]
+    .map(part => part.replace(/[()[\]【】]/g, ' ').replace(/\s+/g, ' ').trim()).filter(part => QQ_VERSION_WORDS.test(part))
+}
+
+/** An entry whose title names a recording that the playing song's title and album do not. */
+export function qqTitleNamesOtherVersion(title: string, track: { name: string; album?: string }) {
+  const wanted = simplifiedForm(`${track.name} ${track.album ?? ''}`.normalize('NFKC').toLowerCase())
+  return qqVersionWords(title).some(words => !wanted.includes(words))
+}
+
+/**
+ * QQ Music opens every text with a row "title - singers" in its own spelling ("紙ひこうき - suis (suis from
+ * ヨルシカ)/Evan Call"), which the general check for a title row does not always recognise as one.
+ */
+function withoutQQTitleRow(lrc: string, song: QQSong) {
+  const titles = [song.name, song.title, /^\s*\[ti:([^\]\n]*)\]/im.exec(lrc)?.[1]].map(title => title?.trim()).filter((title): title is string => Boolean(title))
+  let seen = false
+  return lrc.split('\n').filter(line => {
+    const stamp = seen ? undefined : line.match(LRC_TIMESTAMP)?.[0]
+    if (!stamp) return true
+    // Only the first timed row can be it.
+    seen = true
+    const text = line.replace(LRC_TIMESTAMP, '').trim()
+    return !(timestampMs(stamp) <= 3000 && text.includes(' - ') && titles.some(title => text.startsWith(title)))
+  }).join('\n')
+}
+
+/** One text of QQ Music's lyric answer, which arrives as base64. */
+function qqText(encoded: unknown) {
+  if (typeof encoded !== 'string' || !encoded || encoded.length > 2_000_000) return ''
+  return Buffer.from(encoded, 'base64').toString('utf8').replace(/^﻿/, '').replace(/\r/g, '').trim()
+}
+
+/**
+ * The Chinese translation QQ Music sends beside an original, as timed lines; null when it is not one.
+ *
+ * It has one row per row of the original, at the same timestamps: "//" where a row has no translation (the title
+ * row, the credits, a line left alone) and sometimes the original's own words again. What remains has to read as
+ * Chinese: a second copy of a Japanese or Korean original is not a translation, whatever the field is called.
+ */
+export function qqTranslationFrom(original: string, translation: string): string | null {
+  const sung = new Map(parseTimedRows(original).map(row => [row.timeMs, row.normalizedText]))
+  const rows = parseTimedRows(translation).filter(row => row.normalizedText && sung.get(row.timeMs) !== row.normalizedText)
+  const chinese = rows.filter(row => HAN.test(row.text)).length
+  const otherScript = rows.filter(row => KANA.test(row.text) || HANGUL.test(row.text)).length
+  if (rows.length < 4 || chinese < rows.length / 2 || otherScript > rows.length * .2) return null
+  return rows.map(row => `${lrcTimestamp(row.timeMs)}${row.text}`).join('\n')
+}
+
+function qqSongTitle(song: QQSong) { return (song.title || song.name || '').trim() }
+function qqSingers(song: QQSong) {
+  return [...new Set((song.singer ?? []).flatMap(singer => [singer.name, singer.title]).map(name => name?.trim()).filter(Boolean))].join(' / ')
+}
+
+/**
+ * QQ Music: its song search, then the lyrics of the best few entries in one request.
+ *
+ * Both are asked the way a page would ask, with no account and no signature. The lyric request asks for the plain
+ * timed text and the translation (`trans`); the word-timed and romanised texts come scrambled and are not asked for.
+ * An entry's `title` carries what `name` leaves out ("晴天" / "晴天 (Live)"), so the edition is read from the title.
+ */
+async function fetchQQ(track: NonNullable<PlaybackSnapshot['track']>, signal?: AbortSignal): Promise<LyricsResult | null> {
+  const durationMs = referenceDurationMs(track)
+  // Spotify shows many Chinese songs in traditional characters (周杰倫) and QQ Music lists them in simplified ones
+  // (周杰伦): both sides are compared in one writing. Only here: the other providers' matching is left as it was.
+  const query = { track: simplifiedForm(track.name), artist: simplifiedForm(track.artist), album: simplifiedForm(track.album), durationMs }
+  const keywords = [...new Set([`${track.name} ${track.artist}`, `${cleanTrackTitle(track.name)} ${primaryArtist(track.artist)}`])]
+  const settled = await Promise.allSettled(keywords.map(async keyword => {
+    const search = new URLSearchParams({ w: keyword, format: 'json', p: '1', n: '12', cr: '1', new_json: '1' })
+    const response = await fetchWithTimeout(`${QQ_SEARCH_API}?${search}`, { headers: { ...headers, Referer: 'https://y.qq.com/' } }, 4200, 2, signal)
+    if (!response.ok) throw new Error(`QQ音乐歌词搜索暂时不可用 (${response.status})`)
+    const payload = await response.json() as { code?: number; data?: { song?: { list?: QQSong[] } } }
+    // A refusal is not an empty result: saying so keeps "no such song" from being remembered for it.
+    if (payload.code) throw new Error(`QQ音乐歌词搜索暂时不可用 (${payload.code})`)
+    return payload.data?.song?.list ?? []
+  }))
+  const songs = new Map<string, QQSong>()
+  for (const result of settled) if (result.status === 'fulfilled') for (const song of result.value) if (song.mid && !songs.has(song.mid)) songs.set(song.mid, song)
+  if (!songs.size) {
+    const failure = settled.find((result): result is PromiseRejectedResult => result.status === 'rejected')
+    if (failure) throw failure.reason
+    return null
+  }
+  const scored = [...songs.values()]
+    .filter(song => !qqTitleNamesOtherVersion(qqSongTitle(song), track))
+    .map(song => {
+      const lengthMs = (song.interval ?? 0) * 1000
+      const singers = simplifiedForm(qqSingers(song))
+      const album = simplifiedForm(song.album?.name ?? '')
+      const byTitle = weightedScore(simplifiedForm(qqSongTitle(song)), singers, lengthMs, query, true, album)
+      // The short name scores the words of the title; the edition was settled by the full title above.
+      const score = byTitle > 0 && song.name ? Math.max(byTitle, weightedScore(simplifiedForm(song.name), singers, lengthMs, query, true, album)) : byTitle
+      return { song, score, lengthMs }
+    })
+    .filter(entry => entry.score >= 58)
+  // When the catalogue has the song at the playing length, an entry of another length is another recording, however
+  // its title reads: such an entry with verses added used to win on its number of lines.
+  // Only among the entries that match the song about as well as the best one does. The score also lets in another
+  // song of the artist whose title is in another script and whose length is the playing one (a Spotify title is
+  // often a translation of the native one): ReoNa's "Untitled world" for ないない, 59 points against 78. Where the
+  // catalogue lists the song under its own title, that guess is not needed, and it must not win on its length.
+  const best = Math.max(0, ...scored.map(entry => entry.score))
+  // An entry that matches the song well on its own stays in as well: a cover that names the singer beside its own
+  // (99 points, and no lyrics) must not keep out the song itself at 80.
+  const leading = scored.filter(entry => entry.score >= Math.min(best - 12, 75))
+  const sameLength = leading.filter(entry => entry.lengthMs > 0 && durationMs > 0 && Math.abs(entry.lengthMs - durationMs) <= 3000)
+  const ranked = (sameLength.length ? sameLength : leading)
+    .sort((left, right) => right.score - left.score || Math.abs(left.lengthMs - durationMs) - Math.abs(right.lengthMs - durationMs))
+    .slice(0, 4)
+  if (!ranked.length) return null
+  const request = Object.fromEntries(ranked.map((entry, index) => [`song${index}`,
+    { module: 'music.musichallSong.PlayLyricInfo', method: 'GetPlayLyricInfo', param: { songMID: entry.song.mid, trans: 1 } }]))
+  const response = await fetchWithTimeout(QQ_LYRICS_API, { method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' }, body: JSON.stringify(request) }, 4200, 2, signal)
+  if (!response.ok) {
+    if (isTransientProviderStatus(response.status)) throw new Error(`QQ音乐歌词暂时不可用 (${response.status})`)
+    return null
+  }
+  const payload = await response.json() as Record<string, unknown>
+  // The whole request refused, as opposed to one song without lyrics (which has a code of its own below).
+  if (typeof payload.code === 'number' && payload.code !== 0) throw new Error(`QQ音乐歌词暂时不可用 (${payload.code})`)
+  const results = ranked.flatMap((entry, index) => {
+    const answer = payload[`song${index}`] as { code?: number; data?: { lyric?: unknown; trans?: unknown } } | undefined
+    if (!answer || typeof answer !== 'object' || answer.code) return []
+    const original = qqText(answer.data?.lyric)
+    if (!isTimedLyrics(original) || isInstrumentalPlaceholder(original)) return []
+    // The text's own title tag can name a recording the catalogue entry does not ("… (Live)"). It is read by the
+    // same rule as the entry's title: the tag also carries notes on the song ("十年 (《明年今日》国语版|…电影插曲)"),
+    // which the general check of a title tag takes for another language's version.
+    const tagged = /^\s*\[ti:([^\]\n]*)\]/im.exec(original)?.[1]
+    if (tagged && qqTitleNamesOtherVersion(tagged, track)) return []
+    const header = { name: entry.song.name || qqSongTitle(entry.song), artist: qqSingers(entry.song) }
+    const syncedLyrics = stripTimedTrackMetadata(withoutQQTitleRow(original, entry.song), header)
+    if (!isTimedLyrics(syncedLyrics)) return []
+    const translation = qqTranslationFrom(syncedLyrics, stripTimedTrackMetadata(qqText(answer.data?.trans), header))
+    return [{ syncedLyrics, plainLyrics: null, source: 'QQ音乐 · 搜索候选', confidence: entry.score, matchedDurationMs: entry.lengthMs,
+      ...(translation ? { additionalTracks: [{ language: 'zh-Hans', label: '中文', kind: 'translation' as const, syncedLyrics: translation, source: 'QQ音乐 · 翻译' }] } : {}) } satisfies LyricsResult]
+  })
+  return bestLyricsCandidate(results, durationMs)
+}
+
 interface SpotifyLyricsPayload {
   lyrics?: {
     syncType?: string
@@ -2698,11 +2878,12 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
         fetchSpotifyLyrics(track, spotifyAccessToken, providerController.signal),
         fetchLrcLib(track, providerController.signal),
         fetchNetease(track, providerController.signal),
-        fetchKugou(track, providerController.signal)
+        fetchKugou(track, providerController.signal),
+        fetchQQ(track, providerController.signal)
       ])
     } finally { clearTimeout(providerDeadline) }
-    const [spotifyLyricsResult, lrclibResult, neteaseResult, kugouResult] = providerResults
-    const transient = [lrclibResult, neteaseResult, kugouResult].some(result => result.status === 'rejected' || Boolean(result.value?.transient))
+    const [spotifyLyricsResult, lrclibResult, neteaseResult, kugouResult, qqResult] = providerResults
+    const transient = [lrclibResult, neteaseResult, kugouResult, qqResult].some(result => result.status === 'rejected' || Boolean(result.value?.transient))
     let instrumentalEvidence = false
     const sanitize = (result: LyricsResult | null) => {
       if (result?.instrumental) { instrumentalEvidence = true; return null }
@@ -2715,8 +2896,9 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
     const primary = sanitize(lrclibResult.status === 'fulfilled' ? lrclibResult.value : null)
     const supplemental = sanitize(neteaseResult.status === 'fulfilled' ? neteaseResult.value : null)
     const fallback = sanitize(kugouResult.status === 'fulfilled' ? kugouResult.value : null)
+    const fromQQ = sanitize(qqResult.status === 'fulfilled' ? qqResult.value : null)
     if (process.env.SYLLABLE_PROVIDER_DIAGNOSTICS === '1') {
-      const available = [spotifyLyrics, primary, supplemental, fallback].filter((item): item is LyricsResult => Boolean(item))
+      const available = [spotifyLyrics, primary, supplemental, fallback, fromQQ].filter((item): item is LyricsResult => Boolean(item))
       console.log('provider-content-comparison', JSON.stringify(available.flatMap((left, index) => available.slice(index + 1).map(right => {
         const leftText = parseTimedRows(left.syncedLyrics).map(row => row.normalizedText).join('')
         const rightText = parseTimedRows(right.syncedLyrics).map(row => row.normalizedText).join('')
@@ -2745,7 +2927,7 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
           }),
           leftIncomplete: isProvenIncomplete(left, [right]), rightIncomplete: isProvenIncomplete(right, [left]) }
       }))))
-      console.log(JSON.stringify([spotifyLyrics, primary, supplemental, fallback].map(item => item && ({
+      console.log(JSON.stringify([spotifyLyrics, primary, supplemental, fallback, fromQQ].map(item => item && ({
         source: item.source, confidence: item.confidence, duration: item.matchedDurationMs,
         stats: timedLyricsStats(item.syncedLyrics, durationMs),
         extras: item.additionalTracks?.map(track => `${track.language}:${timedLyricsStats(track.syncedLyrics, durationMs).lineCount}`),
@@ -2754,7 +2936,7 @@ export async function fetchLyrics(track: NonNullable<PlaybackSnapshot['track']>,
         extraSamples: item.additionalTracks?.map(track => ({ language: track.language, rows: parseTimedRows(track.syncedLyrics).filter(row => row.timeMs >= 55_000 && row.timeMs <= 85_000) }))
       })), null, 2))
     }
-    const set: ProviderSet = { at: Date.now(), spotify: spotifyLyrics, lrclib: primary, netease: supplemental, kugou: fallback,
+    const set: ProviderSet = { at: Date.now(), spotify: spotifyLyrics, lrclib: primary, netease: supplemental, kugou: fallback, qq: fromQQ,
       transient, instrumentalEvidence, neteaseAnswered: neteaseResult.status === 'fulfilled' }
     // A partial (transient) set is never kept: a later source switch must not
     // rank around a provider that merely timed out.

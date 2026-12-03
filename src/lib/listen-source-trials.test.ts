@@ -5,7 +5,7 @@ import { adoptEarlierVerdict, advanceSource, afterVerdict, giveUpUnmeasuredTrial
 import { listenTimingKey } from './listened-offset'
 import { automaticSourceOf, nextSourceToTry, sourcesVetted } from './lyrics-source'
 
-const LABEL: Record<LyricsSourceId, string> = { lrclib: 'LRCLIB · 精确匹配', netease: '网易云音乐 · 搜索候选', kugou: '酷狗音乐 · 搜索候选', spotify: 'Spotify · Musixmatch' }
+const LABEL: Record<LyricsSourceId, string> = { lrclib: 'LRCLIB · 精确匹配', netease: '网易云音乐 · 搜索候选', kugou: '酷狗音乐 · 搜索候选', qq: 'QQ音乐 · 搜索候选', spotify: 'Spotify · Musixmatch' }
 const track = { id: 'song', name: '夜行', artist: 'ヨルシカ', album: '盗作', coverUrl: '', durationMs: 200_000 }
 const playback = { track, positionMs: 30_000, observedAtMs: Date.now(), isPlaying: true, playbackSource: 'local' } as unknown as PlaybackSnapshot
 /** Providers that have the song and agree with the automatic choice, as a 0.4.65 lookup reports them. */

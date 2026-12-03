@@ -339,6 +339,100 @@ describe('lyrics provider request budget', () => {
     } finally { vi.unstubAllGlobals() }
   })
 
+  it('finds QQ Music lyrics with their translation: one lyric request, and never the live or the backing entry', async () => {
+    const sung = Array.from({ length: 12 }, (_, i) => `QQのテスト歌詞その${i + 1}行目`)
+    const at = (i: number) => `[00:${String(i * 4 + 8).padStart(2, '0')}.00]`
+    const header = '[ti:QQ Only Song]\n[ar:QQ Artist]\n[offset:0]\n[00:00.00]QQ Only Song - QQ Artist\n[00:00.94]词：Stand In\n[00:01.30]曲：Stand In'
+    const original = `${header}\n${sung.map((line, i) => `${at(i)}${line}`).join('\n')}`
+    const translation = `[ti:QQ Only Song]\n[00:00.00]//\n[00:00.94]//\n[00:01.30]//\n${sung.map((_, i) => `${at(i)}${i === 5 ? '//' : `合成译文第${i + 1}句`}`).join('\n')}`
+    const encode = (text: string) => Buffer.from(text).toString('base64')
+    const entry = (mid: string, title: string, interval: number, singer = 'QQ Artist') =>
+      ({ mid, name: 'QQ Only Song', title, interval, singer: [{ name: singer, title: singer }], album: { name: 'QQ Album' } })
+    const asked: string[][] = []
+    const searches: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.hostname === 'lrclib.net') return url.pathname.endsWith('/get') ? new Response('', { status: 404 }) : new Response('[]')
+      if (url.hostname === 'music.163.com') return new Response('{"result":{"songs":[]}}')
+      if (url.hostname === 'lyrics.kugou.com') return new Response('{"candidates":[]}')
+      if (url.hostname === 'c.y.qq.com') {
+        searches.push(url.searchParams.get('w')!)
+        expect(url.searchParams.get('format')).toBe('json')
+        return new Response(JSON.stringify({ code: 0, data: { song: { list: [
+          entry('live', 'QQ Only Song (Live)', 50), entry('backing', 'QQ Only Song (Inst.)', 50), entry('other', 'QQ Only Song', 50, 'Unrelated Singer'),
+          entry('right', 'QQ Only Song (合成的中文歌名)', 50)] } } }))
+      }
+      if (url.hostname === 'u.y.qq.com') {
+        const request = JSON.parse(String(init?.body)) as Record<string, { module: string; method: string; param: { songMID: string; trans: number } }>
+        asked.push(Object.values(request).map(item => item.param.songMID))
+        expect(Object.values(request).every(item => item.method === 'GetPlayLyricInfo' && item.param.trans === 1)).toBe(true)
+        return new Response(JSON.stringify({ code: 0, ...Object.fromEntries(Object.entries(request).map(([key, item]) => [key,
+          item.param.songMID === 'right' ? { code: 0, data: { lyric: encode(original), trans: encode(translation) } } : { code: 24001 }])) }))
+      }
+      return new Response('{"data":{"lists":[]}}')
+    }))
+    try {
+      const result = await fetchLyrics({ id: 'qa-qq-search', name: 'QQ Only Song', artist: 'QQ Artist', album: 'QQ Album', durationMs: 50_000, coverUrl: '' }, null, true)
+      expect(result?.source).toBe('QQ音乐 · 搜索候选')
+      expect(result?.transient).toBeUndefined()
+      expect(parseTimedRows(result?.syncedLyrics).map(row => row.text)).toEqual(sung)
+      expect(asked).toEqual([['right']])
+      expect(searches.every(search => search.includes('QQ Only Song'))).toBe(true)
+      expect(result?.availableSources).toEqual([{ id: 'qq', lines: 12, agrees: true }])
+      const chinese = result?.additionalTracks?.find(track => track.language === 'zh-Hans')
+      expect(chinese?.source).toBe('QQ音乐 · 翻译')
+      expect(parseTimedRows(chinese?.syncedLyrics).map(row => row.text)).toEqual(sung.flatMap((_, i) => i === 5 ? [] : [`合成译文第${i + 1}句`]))
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('finds on QQ Music, listed in simplified characters, the song Spotify shows in traditional ones', async () => {
+    const sung = Array.from({ length: 8 }, (_, i) => `[00:${String(i * 5 + 6).padStart(2, '0')}.00]合成的中文歌词第${i + 1}行`).join('\n')
+    const asked: string[] = []
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = new URL(String(input))
+      if (url.hostname === 'lrclib.net') return url.pathname.endsWith('/get') ? new Response('', { status: 404 }) : new Response('[]')
+      if (url.hostname === 'music.163.com') return new Response('{"result":{"songs":[]}}')
+      if (url.hostname === 'lyrics.kugou.com') return new Response('{"candidates":[]}')
+      if (url.hostname === 'c.y.qq.com') return new Response(JSON.stringify({ code: 0, data: { song: { list: [
+        { mid: 'other-singer', name: '晴朗的夜里', title: '晴朗的夜里', interval: 50, singer: [{ name: '王小红' }], album: { name: '夜里的歌' } },
+        { mid: 'simplified', name: '晴朗的夜里', title: '晴朗的夜里', interval: 50, singer: [{ name: '陈晓龙' }], album: { name: '夜里的歌' } }] } } }))
+      if (url.hostname === 'u.y.qq.com') {
+        const request = JSON.parse(String(init?.body)) as Record<string, { param: { songMID: string } }>
+        asked.push(...Object.values(request).map(item => item.param.songMID))
+        return new Response(JSON.stringify({ code: 0, ...Object.fromEntries(Object.keys(request).map(key => [key, { code: 0, data: { lyric: Buffer.from(sung).toString('base64'), trans: '' } }])) }))
+      }
+      return new Response('{"data":{"lists":[]}}')
+    }))
+    try {
+      const result = await fetchLyrics({ id: 'qa-qq-traditional', name: '晴朗的夜裡', artist: '陳曉龍', album: '夜裡的歌', durationMs: 50_000, coverUrl: '' }, null, true)
+      expect(result?.source).toBe('QQ音乐 · 搜索候选')
+      expect(result?.syncedLyrics).toBe(sung)
+      expect(asked).toEqual(['simplified'])
+    } finally { vi.unstubAllGlobals() }
+  })
+
+  it('reports a QQ Music refusal as an unfinished lookup, not as a song it does not have', async () => {
+    const synced = Array.from({ length: 6 }, (_, i) => `[00:${String(i * 8 + 4).padStart(2, '0')}.00]refusal stand-in line ${i + 1}`).join('\n')
+    const record = { id: 990_051, trackName: 'QQ Refusal Song', artistName: 'QQ Refusal Artist', albumName: 'QQ Refusal Album', duration: 50, instrumental: false, syncedLyrics: synced, plainLyrics: null }
+    let refuse = true
+    vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+      const url = new URL(String(input))
+      if (url.hostname === 'lrclib.net') return url.pathname.endsWith('/get') ? new Response(JSON.stringify(record)) : new Response('[]')
+      if (url.hostname === 'music.163.com') return new Response('{"result":{"songs":[]}}')
+      if (url.hostname === 'lyrics.kugou.com') return new Response('{"candidates":[]}')
+      if (url.hostname === 'c.y.qq.com') return new Response(JSON.stringify(refuse ? { code: 2001 } : { code: 0, data: { song: { list: [] } } }))
+      return new Response('{"data":{"lists":[]}}')
+    }))
+    try {
+      const track = { id: 'qa-qq-refusal', name: record.trackName, artist: record.artistName, album: record.albumName, durationMs: 50_000, coverUrl: '' }
+      const refused = await fetchLyrics(track, null, true)
+      expect(refused?.syncedLyrics).toContain('refusal stand-in line 6')
+      expect(refused?.transient).toBe(true)
+      refuse = false
+      expect((await fetchLyrics(track, null, true))?.transient).toBeUndefined()
+    } finally { vi.unstubAllGlobals() }
+  })
+
   it('rejects a Kugou file whose title tag names a version the Spotify release does not', () => {
     const piano = '[ti:10月無口な君を忘れる (Piano ver.)]\n[00:02.70]おはよ朝だよ'
     expect(kugouTitleTagNamesOtherVersion(piano, { name: '10月無口な君を忘れる', album: '10月無口な君を忘れる' })).toBe(true)
@@ -379,6 +473,7 @@ describe('lyrics provider request budget', () => {
       const url = new URL(String(input))
       if (url.hostname === 'lrclib.net') return url.pathname.endsWith('/get') ? new Response('', { status: 404 }) : new Response('[]')
       if (url.hostname === 'music.163.com') return new Response('{"result":{"songs":[]}}')
+      if (url.hostname.endsWith('y.qq.com')) return new Response('{"code":0,"data":{"song":{"list":[]}}}')
       if (url.hostname === 'songsearch.kugou.com') return new Response(JSON.stringify({ data: { lists: [
         { FileHash: 'synthetic-song-hash', Duration: 100, SongName: 'Candidate Single', SingerName: 'Original Singer' }
       ] } }))
@@ -534,6 +629,7 @@ describe('lyrics provider request budget', () => {
       }
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -579,6 +675,7 @@ describe('lyrics provider request budget', () => {
       }
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -606,6 +703,7 @@ describe('lyrics provider request budget', () => {
       if (url.includes('music.163.com/api/song/lyric')) return new Response(JSON.stringify({ lrc: { lyric: '[00:05.00]纯音乐，请欣赏' } }), { status: 200 })
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)
@@ -629,6 +727,7 @@ describe('lyrics provider request budget', () => {
       if (url.includes('music.163.com/api/song/lyric')) return new Response(JSON.stringify({ lrc: { lyric: words } }), { status: 200 })
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     }))
     try {
@@ -664,6 +763,7 @@ describe('lyrics provider request budget', () => {
           tlyric: { lyric: lrc(neteaseLines.map((_, index) => `译文${index}`)) } }), { status: 200 })
         if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
         if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+        if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
         throw new Error(`unexpected provider URL: ${url}`)
       })
       vi.stubGlobal('fetch', fetchMock)
@@ -706,6 +806,7 @@ describe('lyrics provider request budget', () => {
       }
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     }))
     try {
@@ -733,6 +834,7 @@ describe('lyrics provider request budget', () => {
       if (url.includes('music.163.com')) return new Response(JSON.stringify({ result: { songs: [] } }), { status: 200 })
       if (url.includes('songsearch.kugou.com')) return new Response(JSON.stringify({ data: { lists: [] } }), { status: 200 })
       if (url.includes('lyrics.kugou.com/search')) return new Response(JSON.stringify({ candidates: [] }), { status: 200 })
+      if (url.includes('y.qq.com')) return new Response(JSON.stringify({ code: 0, data: { song: { list: [] } } }), { status: 200 })
       throw new Error(`unexpected provider URL: ${url}`)
     })
     vi.stubGlobal('fetch', fetchMock)

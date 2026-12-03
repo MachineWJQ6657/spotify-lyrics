@@ -171,4 +171,5 @@ export const SETTINGS: Record<string, string> = {
   // Provider labels shown through localizeLabel()
   '网易云音乐': 'NetEase Cloud Music',
   '酷狗音乐': 'Kugou Music',
+  'QQ音乐': 'QQ Music',
 }

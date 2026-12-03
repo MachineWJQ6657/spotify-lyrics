@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { deflateSync } from 'node:zlib'
-import { describeAvailableSources, isLyricsSourceId, kugouTranslationFromKrc, lyricsSourceId, mergeProviderSet, type LyricsResult } from './lyrics-provider'
+import { describeAvailableSources, isLyricsSourceId, isTimelineCopy, kugouTranslationFromKrc, lyricsSourceId, mergeProviderSet, qqTranslationFrom, type LyricsResult } from './lyrics-provider'
 
 const words = ['夜の底で歌う声が', '遠く響いていた', '君の名前を呼んで', '朝を待っていた', '変わらない景色の中', '僕らは歩いていた', '言葉にならないまま', '春が過ぎていった',
   '窓の外に降る雨が', '静かに止んでいた', '忘れかけた約束を', 'まだ覚えていた']
@@ -24,7 +24,9 @@ describe('choosing a lyrics source', () => {
     expect(lyricsSourceId('Spotify · Musixmatch')).toBe('spotify')
     expect(lyricsSourceId('歌词源暂时不可用')).toBeUndefined()
     expect(isLyricsSourceId('kugou')).toBe(true)
-    expect(isLyricsSourceId('qq')).toBe(false)
+    expect(lyricsSourceId('QQ音乐 · 搜索候选')).toBe('qq')
+    expect(isLyricsSourceId('qq')).toBe(true)
+    expect(isLyricsSourceId('musixmatch')).toBe(false)
     expect(isLyricsSourceId(undefined)).toBe(false)
   })
 
@@ -210,5 +212,83 @@ describe('the translation inside a Kugou file', () => {
     ['the file is nothing', '']
   ])('is nothing when %s', (_what, file) => {
     expect(kugouTranslationFromKrc(file)).toBeNull()
+  })
+})
+
+describe('the translation QQ Music sends beside an original', () => {
+  const sung = ['夜の底で歌う声が', '遠く響いていた', '君の名前を呼んで', '朝を待っていた', '変わらない景色の中']
+  const at = (index: number) => `[00:${String(12 + index * 9).padStart(2, '0')}.00]`
+  const original = sung.map((line, index) => `${at(index)}${line}`).join('\n')
+  const rows = (texts: string[]) => texts.map((text, index) => `${at(index)}${text}`).join('\n')
+
+  it('is read as timed lines; the rows it marks as untranslated and the rows that repeat the original are left out', () => {
+    const sent = `[ti:stand-in]\n[offset:0]\n${rows(['夜的深处有歌声', '//', '呼唤着你的名字', '朝を待っていた', '在不变的风景里'])}\n[01:10.00]\n[01:20.00]直到天亮`
+    expect(qqTranslationFrom(original, sent)?.split('\n')).toEqual([
+      '[00:12.00]夜的深处有歌声', '[00:30.00]呼唤着你的名字', '[00:48.00]在不变的风景里', '[01:20.00]直到天亮'])
+  })
+
+  it.each([
+    ['nothing was sent', ''],
+    ['every row is marked as untranslated', rows(sung.map(() => '//'))],
+    ['fewer than four lines are translated', rows(['夜的深处有歌声', '远远地回响', '呼唤着你的名字', '//', '//'])],
+    ['the lines are the original once more', original],
+    ['the lines are Japanese in other words', rows(['夜の深いところで歌が', '遠くまで響いていく', '君の名を呼びながら', '朝が来るのを待つ', '同じ景色のなかで'])],
+    ['the lines are not Chinese', rows(sung.map((_, index) => `A line in English, number ${index + 1}`))]
+  ])('is nothing when %s', (_what, sent) => {
+    expect(qqTranslationFrom(original, sent)).toBeNull()
+  })
+
+  it('gives QQ Music its own row in the lists of sources and of translations', () => {
+    const lines = (prefix: string) => words.map((_, index) => `${prefix}第${index + 1}句`)
+    const zh = (source: string, shiftMs: number, prefix: string) => ({ language: 'zh-Hans', label: '中文', kind: 'translation' as const, syncedLyrics: lrc(shiftMs, lines(prefix)), source })
+    const netease = result('网易云音乐 · 搜索候选', 300, { additionalTracks: [zh('网易云音乐 · 翻译', 300, '网易译文')] })
+    const qq = result('QQ音乐 · 搜索候选', -200, { additionalTracks: [zh('QQ音乐 · 翻译', -200, 'QQ译文')] })
+    const automatic = mergeProviderSet([null, null, netease, null, qq], 130_000, 'ja')
+    expect(describeAvailableSources({ netease, qq }, automatic, 130_000)).toEqual([{ id: 'netease', lines: 12, agrees: true }, { id: 'qq', lines: 12, agrees: true }])
+    expect(automatic?.availableTranslations).toEqual([{ id: 'netease', lines: 12 }, { id: 'qq', lines: 12 }])
+    // Chosen as the lyric source, its timeline and its own wording are shown.
+    const chosen = mergeProviderSet([null, null, netease, null, qq], 130_000, 'ja', 'qq')
+    expect(lyricsSourceId(chosen?.source)).toBe('qq')
+    expect(chosen?.syncedLyrics?.split('\n')[0]).toBe(qq.syncedLyrics!.split('\n')[0])
+    const translation = chosen?.additionalTracks?.find(track => track.language === 'zh-Hans')
+    expect(lyricsSourceId(translation?.source)).toBe('qq')
+    expect(translation?.syncedLyrics.split('\n').every(row => row.includes('QQ译文'))).toBe(true)
+    // Chosen as the translation source alone, the timeline stays the automatic one.
+    const translatedByQQ = mergeProviderSet([null, null, netease, null, qq], 130_000, 'ja', undefined, 'qq')
+    expect(lyricsSourceId(translatedByQQ?.source)).toBe(lyricsSourceId(automatic?.source))
+    expect(translatedByQQ?.additionalTracks?.find(track => track.language === 'zh-Hans')?.syncedLyrics.split('\n').every(row => row.includes('QQ译文'))).toBe(true)
+  })
+})
+
+describe('a QQ Music timeline that is the file of another provider', () => {
+  const exact = result('LRCLIB · 精确匹配', 0, { plainLyrics: words.join('\n') })
+  const late = result('网易云音乐 · 搜索候选', 3000)
+
+  it('is told from a timeline of its own by its timestamps', () => {
+    expect(isTimelineCopy(result('QQ音乐 · 搜索候选', 3000), late)).toBe(true)
+    // One row fewer, as when one service drops the title row.
+    expect(isTimelineCopy(result('QQ音乐 · 搜索候选', 3000, { syncedLyrics: lrc(3000).split('\n').slice(1).join('\n') }), late)).toBe(true)
+    expect(isTimelineCopy(result('QQ音乐 · 搜索候选', 3070), late)).toBe(false)
+    expect(isTimelineCopy(result('QQ音乐 · 搜索候选', 3000, { syncedLyrics: lrc(3000, words.map(word => `${word}の別の歌`)) }), late)).toBe(false)
+  })
+
+  it('is no second witness against an exact match: two names for one file do not outvote it', () => {
+    // A timeline of its own that agrees with NetEase's does show that the exact match runs three seconds early.
+    const independent = mergeProviderSet([null, exact, late, null, result('QQ音乐 · 搜索候选', 3070)], 130_000, 'ja')
+    expect(lyricsSourceId(independent?.source)).not.toBe('lrclib')
+    const copied = mergeProviderSet([null, exact, late, null, result('QQ音乐 · 搜索候选', 3000)], 130_000, 'ja')
+    expect(copied?.source).toBe(mergeProviderSet([null, exact, late, null, null], 130_000, 'ja')?.source)
+    expect(lyricsSourceId(copied?.source)).toBe('lrclib')
+  })
+
+  it('still gives its translation, and can still be chosen', () => {
+    const zh = { language: 'zh-Hans', label: '中文', kind: 'translation' as const, syncedLyrics: lrc(3000, words.map((_, index) => `QQ译文第${index + 1}句`)), source: 'QQ音乐 · 翻译' }
+    const copy = result('QQ音乐 · 搜索候选', 3000, { additionalTracks: [zh] })
+    const merged = mergeProviderSet([null, exact, late, null, copy], 130_000, 'ja')
+    expect(lyricsSourceId(merged?.source)).toBe('lrclib')
+    expect(merged?.availableTranslations).toEqual([{ id: 'qq', lines: 12 }])
+    expect(lyricsSourceId(merged?.additionalTracks?.find(track => track.language === 'zh-Hans')?.source)).toBe('qq')
+    expect(describeAvailableSources({ lrclib: exact, netease: late, qq: copy }, merged, 130_000).map(item => item.id)).toEqual(['lrclib', 'netease', 'qq'])
+    expect(lyricsSourceId(mergeProviderSet([null, exact, late, null, copy], 130_000, 'ja', 'qq')?.source)).toBe('qq')
   })
 })

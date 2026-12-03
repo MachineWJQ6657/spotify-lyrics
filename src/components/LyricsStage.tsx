@@ -287,7 +287,7 @@ export function LyricsStage({ document, positionMs, enabled, romanization, onRet
   </div>
   if (!base?.lines.length && document?.instrumental) return <div className="empty-lyrics instrumental"><Music2 size={24} /><h3>{t('纯音乐')}</h3><p>{t('歌词源确认这首歌没有歌词。')}</p>{onSearch && <button className="quiet" onClick={onSearch}><Search size={14} />{t('不是纯音乐？手动搜索')}</button>}</div>
   if (!base?.lines.length && reading) return <div className="empty-lyrics"><AlertCircle size={24} /><h3>{t('这首歌没有可显示的歌词')}</h3><p>{t('保存下来的只有制作名单或空白行。')}</p></div>
-  if (!base?.lines.length) return <div className="empty-lyrics"><AlertCircle size={24} /><h3>{t('暂时没有同步歌词')}</h3><p>{t('可重新尝试三源匹配、换个关键词手动搜索，或把 LRC 文件拖进窗口。')}</p><div className="empty-actions">{onRetry && <button onClick={onRetry}><RefreshCw size={14} />{t('重新匹配歌词')}</button>}{onSearch && <button className="quiet" onClick={onSearch}><Search size={14} />{t('手动搜索')}</button>}</div></div>
+  if (!base?.lines.length) return <div className="empty-lyrics"><AlertCircle size={24} /><h3>{t('暂时没有同步歌词')}</h3><p>{t('可重新匹配各个来源、换个关键词手动搜索，或把 LRC 文件拖进窗口。')}</p><div className="empty-actions">{onRetry && <button onClick={onRetry}><RefreshCw size={14} />{t('重新匹配歌词')}</button>}{onSearch && <button className="quiet" onClick={onSearch}><Search size={14} />{t('手动搜索')}</button>}</div></div>
 
   return <div className={`lyrics-stage-shell ${calibrating ? 'is-calibrating' : ''} ${reading ? 'reading' : ''} ${reading && find?.query.trim() && matches.length ? 'has-find' : ''}`}>
     {base.kind === 'original' && (onHeardLine || calibrationLabel) && <div className="lyrics-calibration-bar">

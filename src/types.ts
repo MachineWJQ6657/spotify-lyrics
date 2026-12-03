@@ -21,7 +21,7 @@ export interface LyricTrack {
   sungReadings?: Record<string, Array<[number, string, string]>>
 }
 /** A lyric provider the user can pick as the timed original. */
-export type LyricsSourceId = 'spotify' | 'lrclib' | 'netease' | 'kugou'
+export type LyricsSourceId = 'spotify' | 'lrclib' | 'netease' | 'kugou' | 'qq'
 
 export interface LyricsDocument {
   /** The user's choice in the source menu for this song; absent = automatic. */

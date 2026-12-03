@@ -10,6 +10,7 @@ describe('lyrics source menu', () => {
     expect(lyricsSourceIdOf('LRCLIB · 元数据匹配')).toBe('lrclib')
     expect(lyricsSourceIdOf('网易云音乐 · 搜索候选 + 酷狗音乐 补全')).toBe('netease')
     expect(lyricsSourceIdOf('酷狗音乐 · 搜索候选')).toBe('kugou')
+    expect(lyricsSourceIdOf('QQ音乐 · 搜索候选')).toBe('qq')
     expect(lyricsSourceIdOf('Spotify · Musixmatch')).toBe('spotify')
     expect(lyricsSourceIdOf('song.zh.lrc')).toBeUndefined()
     expect(lyricsSourceIdOf(undefined)).toBeUndefined()
@@ -17,7 +18,7 @@ describe('lyrics source menu', () => {
 
   it('lists the community providers before a lookup, without Spotify', () => {
     const options = sourceOptions(document('LRCLIB · 元数据匹配'))
-    expect(options.map(option => option.id)).toEqual(['lrclib', 'netease', 'kugou'])
+    expect(options.map(option => option.id)).toEqual(['lrclib', 'netease', 'kugou', 'qq'])
     expect(options.every(option => option.available)).toBe(true)
     expect(options.find(option => option.inUse)?.id).toBe('lrclib')
     expect(options.some(option => option.chosen)).toBe(false)
@@ -27,15 +28,15 @@ describe('lyrics source menu', () => {
     const options = sourceOptions(document('网易云音乐 · 搜索候选', { sourcePreference: 'netease',
       availableSources: [{ id: 'lrclib', lines: 41 }, { id: 'netease', lines: 44 }, { id: 'spotify', lines: 40 }] }))
     expect(options.map(option => [option.id, option.available, option.lines])).toEqual([
-      ['lrclib', true, 41], ['netease', true, 44], ['kugou', false, undefined], ['spotify', true, 40]])
+      ['lrclib', true, 41], ['netease', true, 44], ['kugou', false, undefined], ['qq', false, undefined], ['spotify', true, 40]])
     expect(options.find(option => option.chosen)?.id).toBe('netease')
     expect(options.find(option => option.inUse)?.id).toBe('netease')
   })
 
   it('marks a provider whose lyrics differ from the automatic choice', () => {
     const options = sourceOptions(document('LRCLIB · 精确匹配', {
-      availableSources: [{ id: 'lrclib', lines: 41, agrees: true }, { id: 'netease', lines: 60, agrees: false }, { id: 'kugou', lines: 41 }] }))
-    expect(options.map(option => [option.id, option.differs])).toEqual([['lrclib', false], ['netease', true], ['kugou', false]])
+      availableSources: [{ id: 'lrclib', lines: 41, agrees: true }, { id: 'netease', lines: 60, agrees: false }, { id: 'kugou', lines: 41 }, { id: 'qq', lines: 39, agrees: false }] }))
+    expect(options.map(option => [option.id, option.differs])).toEqual([['lrclib', false], ['netease', true], ['kugou', false], ['qq', true]])
     // It stays selectable: the user may want that version.
     expect(options.find(option => option.id === 'netease')?.available).toBe(true)
   })
@@ -55,14 +56,14 @@ describe('translation source rows of the menu', () => {
 
   it('lists the providers with their lines, marks the one in use and the choice, and never Spotify', () => {
     const options = translationOptions(withTranslation('酷狗音乐 · 翻译', { translationPreference: 'kugou',
-      availableTranslations: [{ id: 'netease', lines: 40 }, { id: 'kugou', lines: 38 }] }))
+      availableTranslations: [{ id: 'netease', lines: 40 }, { id: 'kugou', lines: 38 }, { id: 'qq', lines: 41 }] }))
     expect(options.map(option => [option.id, option.available, option.lines, option.inUse, option.chosen])).toEqual([
-      ['lrclib', false, undefined, false, false], ['netease', true, 40, false, false], ['kugou', true, 38, true, true]])
+      ['lrclib', false, undefined, false, false], ['netease', true, 40, false, false], ['kugou', true, 38, true, true], ['qq', true, 41, false, false]])
   })
 
   it('offers every provider for a song looked up before translations were listed', () => {
     const options = translationOptions(withTranslation('网易云音乐 · 翻译 + 缺行补全'))
-    expect(options.map(option => option.id)).toEqual(['lrclib', 'netease', 'kugou'])
+    expect(options.map(option => option.id)).toEqual(['lrclib', 'netease', 'kugou', 'qq'])
     expect(options.every(option => option.available)).toBe(true)
     expect(options.find(option => option.inUse)?.id).toBe('netease')
   })

@@ -8,6 +8,11 @@ import { CHANGELOG_EN } from '../i18n/en/changelog'
 export interface ChangelogEntry { version: string; date: string; items: string[] }
 
 export const CHANGELOG: ChangelogEntry[] = [
+  { version: '0.5.4', date: '2026-12-03', items: [
+    '新增歌词来源 QQ 音乐：查歌词时会同时查询它，和 LRCLIB、网易云音乐、酷狗音乐一起比较后自动选出最合适的一份；歌名旁的来源菜单里可以单独选它的时间轴。',
+    'QQ 音乐的中文翻译也会读取：「中文翻译来源」里多了 QQ 音乐一行，可以只用它的翻译；自动选择时，其他来源缺的行也会用它补上。',
+    '歌词库里已有的歌会在下次播放时重新查询一次，之后来源菜单里就有 QQ 音乐的行数。'
+  ] },
   { version: '0.5.3', date: '2026-12-02', items: [
     'Windows 版也会自动更新了：用安装包装好的 Syllable 会从 GitHub 发布的新版本里下载安装包，核对无误后，在不播放、主窗口关着的时候自己装好并回到托盘。「设置」页的「自动更新」可以立即检查，或重启安装已下载的版本。',
     '退出 Syllable 时如果有下载好的新版本，会在退出后装好，下次打开就是新版本。',

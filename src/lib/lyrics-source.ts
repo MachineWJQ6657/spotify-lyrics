@@ -7,6 +7,7 @@ export const LYRICS_SOURCES: ReadonlyArray<{ id: LyricsSourceId; label: string; 
   { id: 'lrclib', label: 'LRCLIB', prefix: 'LRCLIB' },
   { id: 'netease', label: tk('网易云音乐'), prefix: '网易云音乐' }, // i18n-ignore: prefix matches the stored source label
   { id: 'kugou', label: tk('酷狗音乐'), prefix: '酷狗音乐' }, // i18n-ignore: prefix matches the stored source label
+  { id: 'qq', label: tk('QQ音乐'), prefix: 'QQ音乐' }, // i18n-ignore: prefix matches the stored source label
   { id: 'spotify', label: 'Spotify', prefix: 'Spotify' }
 ]
 
@@ -32,8 +33,8 @@ export interface SourceOption {
 
 /**
  * Rows of the source menu for one song. Spotify is listed only when it actually
- * returned timed lyrics (it needs the optional Web API connection); the three
- * community providers are always listed, disabled once known to have nothing.
+ * returned timed lyrics (it needs the optional Web API connection); the other
+ * providers are always listed, disabled once known to have nothing.
  */
 export function sourceOptions(document: LyricsDocument | null): SourceOption[] {
   const known = document?.availableSources
@@ -82,7 +83,7 @@ export function translationOptions(document: LyricsDocument | null): Translation
 }
 
 /** Order in which listening tries other providers after one proved inconsistent. */
-const TRIAL_ORDER: readonly LyricsSourceId[] = ['netease', 'lrclib', 'kugou', 'spotify']
+const TRIAL_ORDER: readonly LyricsSourceId[] = ['netease', 'lrclib', 'kugou', 'qq', 'spotify']
 
 /**
  * The next provider listening calibration should try for this song: one that

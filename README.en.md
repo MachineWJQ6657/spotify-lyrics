@@ -4,12 +4,12 @@ English · [中文](README.md)
 
 Syllable is a desktop lyrics client for Spotify on Windows and macOS. Play a song in the Spotify desktop app and Syllable finds synced lyrics for it, showing them line by line in its main window and in a transparent, always-on-top overlay. The original, a Chinese translation and Japanese romaji can be shown together.
 
-Current version: 0.5.3
+Current version: 0.5.4
 
 ## Features
 
 - **Works out of the box**: reads the playback state of the Spotify desktop app on this computer directly, with no developer account. Connecting the Spotify Web API is optional.
-- **Automatic lyric matching**: asks LRCLIB, NetEase Cloud Music and Kugou at once and picks the best match by title, artist, length and the words themselves. The source menu next to the song title switches sources by hand.
+- **Automatic lyric matching**: asks LRCLIB, NetEase Cloud Music, Kugou and QQ Music at once and picks the best match by title, artist, length and the words themselves. The source menu next to the song title switches sources by hand.
 - **Several lyric tracks**: original, Chinese translation, romaji and kana (readings for Japanese lyrics are generated with Kuromoji and corrected from the romaji that comes with the lyrics; kana goes in a row of its own or as furigana over the kanji) side by side, with the translation aligned to each line of the original.
 - **Desktop lyrics**: a transparent, always-on-top overlay you can drag and resize. When locked, clicks pass through it. Font size, weight, the colour of each row, outline, background and alignment are adjustable; it can preview the next line and hide while paused.
 - **Automatic listening calibration**: for Japanese, Chinese and English songs the app listens to a few passages and shifts the lyrics earlier or later as a whole (needs a local recognition model, which is not part of this repository).
@@ -95,7 +95,8 @@ The PKCE flow is used; no Client Secret is needed or stored.
 ```text
 Spotify desktop app (this computer) ─────────┐
 Spotify Web API (optional) ──────────────────┴─> playback state ─> lyric clock ─┬─> main window
-LRCLIB / NetEase Cloud Music / Kugou ─┐                                          │
+LRCLIB / NetEase Cloud Music ─────────┐                                          │
+Kugou / QQ Music ─────────────────────┤                                          │
 Local LRC files / editor ─────────────┴─> lyric matching and track alignment ────┴─> desktop lyrics
 ```
 
@@ -120,4 +121,4 @@ The repository holds the source code and the resources needed to build it. Packa
 git config core.hooksPath scripts/git-hooks
 ```
 
-Lyrics come from LRCLIB, NetEase Cloud Music and Kugou and belong to their respective rights holders. `src/data/ja-en-lexicon.json` is derived from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG) and is licensed CC BY-SA 4.0; see [src/data/README.md](src/data/README.md).
+Lyrics come from LRCLIB, NetEase Cloud Music, Kugou and QQ Music and belong to their respective rights holders. `src/data/ja-en-lexicon.json` is derived from [JMdict](https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project) (EDRDG) and is licensed CC BY-SA 4.0; see [src/data/README.md](src/data/README.md).

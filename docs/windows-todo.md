@@ -18,6 +18,10 @@ Where things stand on 2026-12-02:
   runner's Windows package included), then the tag `v0.5.3` was pushed and the release published with the
   packages of both systems, `latest.yml` (with its size) and `latest-mac.yml`. Macs with 0.5.1 installed should
   take it by themselves: see that one does. No installed Windows copy exists yet to take a later release.
+- **2026-12-03, from Windows:** `main` carries **0.5.4**, which asks QQ Music as a fourth lyric source (`fetchQQ()` in
+  `electron/lyrics-provider.ts`: its song search, then the lyrics and Chinese translations of the best entries in
+  one request, with no account and no signature). Nothing in it belongs to one system: the Mac only has to pull.
+  The provider revision is 48, so every saved song is looked up once more when it next plays.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.

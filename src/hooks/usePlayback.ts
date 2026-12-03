@@ -36,7 +36,9 @@ const containsJapanese = (value: string) => /[\u3040-\u30ff\u3400-\u9fff]/.test(
 // Revision 46 fills untranslated rows from identical words (another row, another
 // entry of the song), pairs rows spelled differently in the same place, and no
 // longer counts staff credits as lyric rows when choosing the original.
-const LYRICS_PROVIDER_REVISION = 47
+// Revision 47: the automatic translation follows the provider of the timeline.
+// Revision 48 asks QQ Music as well: saved songs are looked up once more, so that its rows of the source menu are known.
+const LYRICS_PROVIDER_REVISION = 48
 /**
  * Raised when translation matching learns to find more (0.4.68: entries of
  * another length with the same words). A saved song without a Chinese

@@ -5,6 +5,7 @@ import { alignSecondaryTrack, detectLyricsLanguage, makeRomanizedTrack, makeTrac
 import { standingSungReadings, sungOfLine, sungReadingsOfSong, type SungReadings } from '../lib/sung-readings'
 import type { LyricTrack, LyricsDocument, PlaybackSnapshot } from '../types'
 import { isUserOwnedTrack } from '../lib/user-tracks'
+import { isUnconfirmedSearchResult } from '../lib/unconfirmed-search-result'
 
 const containsJapanese = (value: string) => /[\u3040-\u30ff\u3400-\u9fff]/.test(value)
 // Revision 28 rechecks edition identity and monotonic supplemental alignment,
@@ -38,7 +39,10 @@ const containsJapanese = (value: string) => /[\u3040-\u30ff\u3400-\u9fff]/.test(
 // longer counts staff credits as lyric rows when choosing the original.
 // Revision 47: the automatic translation follows the provider of the timeline.
 // Revision 48 asks QQ Music as well: saved songs are looked up once more, so that its rows of the source menu are known.
-const LYRICS_PROVIDER_REVISION = 48
+// Revision 49: an entry under another title of the artist is the song only on its album or on the recording's own
+// length, a file listed several times by one provider is one witness, and a file for a shorter cut gives way to the
+// complete one. Saved songs are looked up once more; a search result nothing confirmed goes when nothing is found.
+const LYRICS_PROVIDER_REVISION = 49
 /**
  * Raised when translation matching learns to find more (0.4.68: entries of
  * another length with the same words). A saved song without a Chinese
@@ -595,8 +599,12 @@ export function usePlaybackConnection(loadLyrics = true, hydrateCachedLyrics = t
             const current = useAppStore.getState()
             if (!requestIsCurrent() || current.lyrics !== requestBaseline) return
             // A definitive miss is view state, not a reason to destroy a
-            // previously useful or user-edited library document.
-            setTransientLyrics(requestBaseline?.tracks.length ? requestBaseline : emptyDocument)
+            // previously useful or user-edited library document. The exception
+            // is a search result of older rules that nothing ever confirmed: with
+            // no lookup behind it now, it is most likely another song's lyrics.
+            const withdrawn = isUnconfirmedSearchResult(requestBaseline, LYRICS_PROVIDER_REVISION)
+            if (withdrawn) useAppStore.getState().withdrawLibraryDocument(latestTrack.id)
+            setTransientLyrics(!withdrawn && requestBaseline?.tracks.length ? requestBaseline : emptyDocument)
             releaseInheritedRetry()
           }
           return

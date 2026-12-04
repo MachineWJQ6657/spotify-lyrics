@@ -633,9 +633,29 @@ export function repairRepeatedWords(base: LyricsResult, candidates: LyricsResult
     }).join('\n') }
 }
 
-function isProvenIncomplete(subject: LyricsResult, candidates: LyricsResult[]) {
+/**
+ * The words of the reference, ending well before it does, on a recording that runs as long as the reference says:
+ * a file made for a shorter cut of the song. Its rows drift against the full recording as well (the cut leaves
+ * bars out), so no stable relation between the two exists to show a missing ending, and a last row at 60 % of the
+ * recording still passed for complete (Darling (2022): lyrics seconds late from the first verse on, none after 1:53).
+ */
+function isShorterCutOf(subject: LyricsResult, reference: LyricsResult, durationMs: number) {
+  if (!durationMs || reference === subject || reference.confidence < subject.confidence - 20) return false
+  const own = timelineRows(subject.syncedLyrics)
+  const full = timelineRows(reference.syncedLyrics)
+  if (own.length < 4 || full.length < own.length + 4) return false
+  const ownEnd = own.at(-1)!.timeMs
+  const fullEnd = full.at(-1)!.timeMs
+  if (ownEnd >= durationMs * .7 || fullEnd < durationMs * .8 || fullEnd > durationMs + 2000 || fullEnd - ownEnd < 30_000) return false
+  if (full.filter(row => row.timeMs > ownEnd + 5000).length < 4) return false
+  const words = new Set(full.map(row => row.text))
+  return own.filter(row => words.has(row.text)).length >= own.length * .7
+}
+
+function isProvenIncomplete(subject: LyricsResult, candidates: LyricsResult[], durationMs = 0) {
   return candidates.some(reference => {
     if (reference === subject || reference.confidence < subject.confidence - 20) return false
+    if (isShorterCutOf(subject, reference, durationMs)) return true
     const forward = timelineRelation(subject, reference)
     const reverse = timelineRelation(reference, subject)
     const forwardMissing = Boolean(forward && (forward.missingBlocks.length || forward.missingPrefix || forward.missingSuffix))
@@ -669,13 +689,19 @@ function isTimelineConsensusOutlier(result: LyricsResult, candidates: LyricsResu
     const relation = timelineRelation(left, right)
     return relation ? Math.abs(relation.medianDeltaMs) : null
   }
-  const disagreesWithTwo = others
-    .map(candidate => offsetDistance(result, candidate))
-    .filter((distance): distance is number => distance != null && distance >= 2500)
-    .length >= 2
-  if (!disagreesWithTwo) return false
-  return others.some((left, index) => others.slice(index + 1)
-    .some(right => (offsetDistance(left, right) ?? Infinity) <= 1200))
+  // The two that overrule it are two it disagrees with, and they are two timings. This used to count any two
+  // disagreements and then any agreeing pair among the rest: in a pool of one provider's search hits, a short
+  // shifted file listed under three albums made every copy of the song's ordinary file an "outlier" (two of the
+  // ordinary copies agreed with each other), and the one copy left was an entry with a wrong length whose
+  // translations then failed the length check (残響散歌: 173 s for 185 s, shown without a translation).
+  const apart = others.filter(candidate => (offsetDistance(result, candidate) ?? -1) >= 2500)
+  if (apart.length < 2) return false
+  const oneFile = (left: LyricsResult, right: LyricsResult) => {
+    const provider = lyricsSourceId(left.source)
+    return provider !== undefined && provider === lyricsSourceId(right.source) && isTimelineCopy(left, right)
+  }
+  return apart.some((left, index) => apart.slice(index + 1)
+    .some(right => (offsetDistance(left, right) ?? Infinity) <= 1200 && !oneFile(left, right)))
 }
 
 /**
@@ -1248,7 +1274,8 @@ export function hasParallelLyricRows(value: string | null | undefined) {
 const SAME_SONG_CONTAINMENT = .5
 function sharesLyricWords(left: LyricsResult, right: LyricsResult) {
   const grams = (result: LyricsResult) => {
-    const text = timelineRows(result.syncedLyrics).map(row => alignmentText(row.rawText)).join('')
+    // One Chinese lyric in traditional and in simplified characters is one lyric.
+    const text = simplifiedForm(timelineRows(result.syncedLyrics).map(row => alignmentText(row.rawText)).join(''))
     const counts = new Map<string, number>()
     for (let index = 0; index < text.length - 1; index += 1) {
       const gram = text.slice(index, index + 2)
@@ -1300,7 +1327,7 @@ function bestLyricsCandidate(candidates: LyricsResult[], durationMs = 0) {
   }
   const topLooksTruncated = topTier.every(item => coverage(item) === 'truncated')
   const topHasLongGap = !topLooksTruncated && topTier.every(item => coverage(item) !== 'healthy')
-  const topHasProvenHole = topTier.some(item => isProvenIncomplete(item, wide))
+  const topHasProvenHole = topTier.some(item => isProvenIncomplete(item, wide, durationMs))
   const topHasDetailedEquivalent = topTier.some(item => wide.some(reference => reference !== item
     && durationCompatible(item, reference)
     && parseTimedRows(item.syncedLyrics).map(row => row.normalizedText).join('')
@@ -1325,7 +1352,7 @@ function bestLyricsCandidate(candidates: LyricsResult[], durationMs = 0) {
     || sharesLyricWords(top, item))
   const plausible = topLooksTruncated || topHasProvenHole || topHasDetailedEquivalent || topIsTimelineOutlier ? wide
     : topHasLongGap ? wide.filter(completesTop) : topTier
-  const undominated = plausible.filter(item => !isProvenIncomplete(item, plausible))
+  const undominated = plausible.filter(item => !isProvenIncomplete(item, plausible, durationMs))
   const complete = undominated.length ? undominated : plausible
   const undominatedTimeline = complete.filter(item => !complete.some(other => equivalentTimelineDurationOrder(item, other) > 0
     || searchTimelineVersionDominated(item, other, durationMs)))
@@ -1335,7 +1362,18 @@ function bestLyricsCandidate(candidates: LyricsResult[], durationMs = 0) {
   // matched the audio). Reopening the pool is not enough: drop the outlier
   // whenever a consistent alternative remains.
   const consistent = topIsTimelineOutlier ? undominatedTimeline.filter(item => !isTimelineConsensusOutlier(item, wide)) : undominatedTimeline
-  const viable = consistent.length ? consistent : undominatedTimeline
+  const settled = consistent.length ? consistent : undominatedTimeline
+  // The race below is between files of one song. Entries found by a guess can be two songs of the artist: the
+  // one of the recording's own length, to the millisecond, is the playing one, and another song must not take its
+  // place for having more rows (子供騙し, 80 rows and 67 ms away, for 愛が灯る under its English title, which
+  // then stood as a source that "disagreed" and left the song without a translation).
+  const ownLength = (item: LyricsResult) => Boolean(durationMs % 1000 && item.matchedDurationMs && item.matchedDurationMs % 1000
+    && Math.abs(item.matchedDurationMs - durationMs) <= 10)
+  const anchors = settled.filter(ownLength)
+  const otherSong = (item: LyricsResult) => anchors.every(anchor => timelineRows(anchor.syncedLyrics).length >= 4 && timelineRows(item.syncedLyrics).length >= 4
+    && dominantLyricScript(parseTimedRows(anchor.syncedLyrics)) === dominantLyricScript(parseTimedRows(item.syncedLyrics))
+    && !sharesLyricWords(anchor, item))
+  const viable = anchors.length ? settled.filter(item => ownLength(item) || !otherSong(item)) : settled
   // A provider-side translation can masquerade as the original and win the
   // numeric score simply by splitting each sung line into two shorter rows.
   // LRCLIB /get has matched the requested title + artist directly, so retain a
@@ -1343,7 +1381,7 @@ function bestLyricsCandidate(candidates: LyricsResult[], durationMs = 0) {
   // real block or two independent timelines prove that its entire clock is
   // shifted. Supplemental translations are still merged independently.
   const trustedExact = viable.filter(item => {
-    if (!item.source.startsWith('LRCLIB · 精确匹配') || isProvenIncomplete(item, wide) || isTimelineConsensusOutlier(item, wide)) return false
+    if (!item.source.startsWith('LRCLIB · 精确匹配') || isProvenIncomplete(item, wide, durationMs) || isTimelineConsensusOutlier(item, wide)) return false
     const stats = timedLyricsStats(item.syncedLyrics, durationMs)
     return stats.lineCount >= 4 && stats.continuity >= .82 && (!durationMs || stats.tailCoverage >= .55)
   })
@@ -1406,7 +1444,7 @@ function preferredNeteaseTimeline(base: LyricsResult | null, pool: LyricsResult[
   if (!netease || netease.confidence < base.confidence - 5) return null
   const stats = timedLyricsStats(netease.syncedLyrics, durationMs)
   if (stats.lineCount < 4 || stats.continuity < .82 || (durationMs > 0 && stats.tailCoverage < .55)) return null
-  if (isProvenIncomplete(netease, timed) || isTimelineConsensusOutlier(netease, timed)) return null
+  if (isProvenIncomplete(netease, timed, durationMs) || isTimelineConsensusOutlier(netease, timed)) return null
   const text = (result: LyricsResult) => timelineRows(result.syncedLyrics).map(row => alignmentText(row.text)).join('')
   const neteaseText = text(netease), baseText = text(base)
   if (neteaseText.length < baseText.length * .9 || normalizedTextSimilarity(neteaseText, baseText) < .85) return null
@@ -1493,7 +1531,7 @@ export function mergeProviderSet(results: Array<LyricsResult | null>, durationMs
   // not let a genuinely truncated Spotify payload hide a better full source.
   const trustedSpotifyBase = spotifyBase && spotifyStats.lineCount >= 4 && spotifyStats.continuity >= .82
     && (!durationMs || spotifyStats.tailCoverage >= .55)
-    && !isProvenIncomplete(spotifyBase, timed)
+    && !isProvenIncomplete(spotifyBase, timed, durationMs)
     && !isTimelineConsensusOutlier(spotifyBase, timed)
     ? spotifyBase
     : null
@@ -1920,7 +1958,15 @@ export function weightedScore(candidateTrack: string, candidateArtist: string, c
     // not become a false near-exact match.
     const transliteratedArtist = artist > directArtist + .15
     const durationFingerprint = Math.max(0, 1 - durationDelta / 2500)
-    track = album >= .72 ? .74 : transliteratedArtist ? .42 + .30 * durationFingerprint : .58
+    // Without the album, the length has to be the recording's own: the same master is the same to a few
+    // milliseconds on Spotify and on a service that states milliseconds. Two and a half seconds used to do, and
+    // on the songs of one library that named another song of the artist nine times in ten ("merry-go-round" for
+    // あのころ見た光, three unrelated titles for one English one). Where another source had the song, its words
+    // voted the guess out; where none had, the guess was what the listener saw: a Chinese rap under a Japanese
+    // instrumental producer's title. A whole-second length says nothing of the kind, however close.
+    const sameMaster = durationDelta <= 100 && candidateDurationMs % 1000 !== 0 && query.durationMs % 1000 !== 0
+    if (album >= .72) track = .74
+    else if (sameMaster) track = transliteratedArtist ? .42 + .30 * durationFingerprint : .58
   }
   const duration = query.durationMs && candidateDurationMs ? Math.max(0, 1 - durationDelta / 15_000) : .62
   // Custom Spotify transitions can make SMTC's endpoint differ from the

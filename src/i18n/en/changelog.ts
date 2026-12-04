@@ -1,5 +1,12 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.5': [
+    'A song whose title Spotify shows in English or in Latin letters no longer gets the lyrics of another song by the same artist: such a song is matched only by an entry on the same album, or one whose length equals that of this recording to the millisecond. When one of several candidates has exactly that length, it is the one used, and its translation comes back with it.',
+    'Lyrics matched that way before, and never confirmed by listening calibration, are taken out of the library when a new lookup finds nothing for the song.',
+    'The same lyric file listed several times by one source counts once: for some songs this used to pick an entry with a wrong length, whose Chinese translation then did not fit, leaving the whole song untranslated. Those translations are back.',
+    'Lyrics made for a shorter cut of a song (later and later as the song goes on, and ending halfway) give way to a complete file.',
+    'Songs already in the library are looked up once more the next time they play.'
+  ],
   '0.5.4': [
     'A new lyric source, QQ Music: it is asked along with LRCLIB, NetEase Cloud Music and Kugou, and the best match of them all is chosen automatically. Its timeline can also be chosen by itself in the source menu next to the song title.',
     'QQ Music\'s Chinese translations are read as well: "Chinese translation source" has a row for QQ Music, to use its translation alone, and with the automatic choice it fills lines the other sources leave out.',

@@ -47,7 +47,7 @@ const checks = {
   acousticTokenTiming: main.includes('function dtwModelPreset(') && main.includes('token.t_dtw') && main.includes('"-nfa"'),
   untimedOriginalFallback: renderer.includes('暂无可信时间轴') && main.includes('comparableLength'),
   translationOwnership: main.includes('translationCounts.get(ownerIndex) === 1') && main.includes('anchor.targetIndices'),
-  providerRevision48: renderer.includes('LYRICS_PROVIDER_REVISION = 48') && main.includes('function kanaSkeletonMatches(') && main.includes('searchTimelineVersionDominated'),
+  providerRevision49: renderer.includes('LYRICS_PROVIDER_REVISION = 49') && main.includes('function kanaSkeletonMatches(') && main.includes('searchTimelineVersionDominated'),
   translationAlignmentVariants: main.includes('SPELLING_VARIANTS') && main.includes('FURIGANA_READING') && main.includes('uniqueGrouping'),
   siblingAndTextTranslation: main.includes('function withSiblingTranslation(') && main.includes('function enrichTranslationByLyricText(') && /type: ["']1006["']/.test(main),
   neteaseTimelinePreference: main.includes('function preferredNeteaseTimeline(') && main.includes('function onsetDistance('),
@@ -234,6 +234,7 @@ const checks = {
     && renderer.includes('needsSungReadings(cached)') && renderer.includes('sungReadings: sung') && renderer.includes('romanize(changed, changed.map(')
     && main.includes('romanizeLines(lines, sung)') && main.includes('workerData.sung && workerData.sung[index]') && main.includes('function validSung(') && main.includes('const sungAt = ')
     && /ipcRenderer\.invoke\(["']lyrics:romanize["'], lines, sung\)/.test(preload),
+  matchingEvidence: main.includes('function isShorterCutOf(') && main.includes('sameMaster') && renderer.includes('withdrawLibraryDocument'),
   qqMusicSource: main.includes('function fetchQQ(') && main.includes('GetPlayLyricInfo') && main.includes('function qqTranslationFrom(') && renderer.includes('QQ音乐歌词') && /id: ["']qq["']/.test(renderer),
   staticListeningIndicator: /\.listen-pulse\s*\{/.test(rendererCss) && !/\.listen-pulse\s*\{[^}]*animation/.test(rendererCss),
   nextTrackPrefetch: main.includes('/v1/me/player/queue') && main.includes('lyrics prefetch: next=') && main.includes('prefetched before the song change') && main.includes('rememberRomanized'),

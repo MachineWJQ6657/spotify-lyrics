@@ -105,6 +105,19 @@ and the NetEase entries' own rows; add `romaji` as the last argument for the
 romanization. Rebuild `provider-new.mjs` after each edit. Everything written
 here is the user's library or provider responses and stays in `.qa-scratch/`.
 
+The comparison shows what a change did. `gaps.mjs` shows what is wrong without
+one: with the whole library cached (`--every 1 --offset 0`, about an hour of
+live requests the first time), it replays every song with one build and lists
+the songs without timed lyrics, the untranslated ones, those where a source
+disagrees with the chosen lyrics, and lyrics in a writing that is not the
+song's. The 0.5.5 fixes came from reading those rows on 339 songs: three songs
+shown with another song's lyrics, one with a file for a shorter cut, one left
+without its translation.
+
+```bash
+node scripts/qa/provider-compare/gaps.mjs .qa-scratch/provider-new.mjs .qa-scratch/library-originals.json .qa-scratch/http-cache .qa-scratch/gaps.json
+```
+
 Two more checks use the same files and run offline:
 
 ```bash

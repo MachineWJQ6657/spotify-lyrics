@@ -23,6 +23,12 @@ Where things stand on 2026-12-02:
   one request, with no account and no signature). Nothing in it belongs to one system: the Mac only has to pull.
   The provider revision is 48, so every saved song is looked up once more when it next plays. Released the same
   day as `v0.5.4` (the Release workflow built and checked both systems): installed Macs take it by themselves.
+- **2026-12-04, from Windows:** `main` carries **0.5.5**, matching fixes found by running the lookup over a whole
+  saved library (339 songs, 10 answers changed): an entry under another title of the artist counts only on its album
+  or on the recording's own length to the millisecond, one provider's file listed several times is one witness, a
+  file for a shorter cut gives way to a complete one, and a saved search result that nothing confirmed is withdrawn
+  when the new lookup finds nothing (`src/lib/unconfirmed-search-result.ts`). Provider revision 49. Nothing in it
+  belongs to one system.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.

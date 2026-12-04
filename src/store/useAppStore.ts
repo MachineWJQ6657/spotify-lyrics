@@ -73,6 +73,8 @@ interface AppState {
   /** The listened offset of the play going on, for the song on screen; not saved (types.ts, PlayOffset). */
   setPlayOffset(trackId: string, value: PlayOffset | null): void
   deleteLibraryDocument(trackId: string): void
+  /** Takes a song out of the library and leaves the view as it is: for a lookup that withdraws what it saved before. */
+  withdrawLibraryDocument(trackId: string): void
   /** Puts a just-deleted document back (library undo). */
   restoreLibraryDocument(document: LyricsDocument): void
   /** Adds a backup's songs: new ones are added, newer copies replace, the rest stay. The song on screen is left alone. */
@@ -417,6 +419,12 @@ export const useAppStore = create<AppState>()(persist((set, get) => ({
     if (state.lyrics?.trackId === trackId && state.playback?.track?.id === trackId && !state.demoMode) {
       return { library, lyrics: null, lyricsRetryToken: state.lyricsRetryToken + 1, sessionCalibration: null }
     }
+    return { library }
+  }),
+  withdrawLibraryDocument: trackId => set(state => {
+    if (!state.library[trackId]) return state
+    const library = { ...state.library }
+    delete library[trackId]
     return { library }
   }),
   restoreLibraryDocument: document => set(state => {

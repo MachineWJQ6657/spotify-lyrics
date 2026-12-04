@@ -77,7 +77,7 @@ afterEach(() => {
 it.each([false, true])('repairs a stale generated cache without provider refetch; userEdited=%s', async userEdited => {
   vi.useFakeTimers()
   const track = { id: `flow-romaji-revision-${userEdited}`, name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
-  const cached: LyricsDocument = { trackId: track.id, providerRevision: 48, providerContext: 'community::10000', offsetMs: 1400, tracks: [
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 49, providerContext: 'community::10000', offsetMs: 1400, tracks: [
     { id: `${track.id}-original`, kind: 'original', language: 'ja', label: '日本語', source: 'provider', lines: [{ startMs: 1000, text: '待って' }] },
     { id: `${track.id}-romaji`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: 'Kuroshiro · Kuromoji', lines: [{ startMs: 1000, text: 'mate' }] },
     { id: 'local-zh', kind: 'translation', language: 'zh-Hans', label: '中文', source: 'user', lines: [{ startMs: 1000, text: '等一下' }] }
@@ -211,7 +211,7 @@ it('looks a saved song up once more for what its source romaji says about the ka
   const OPEN = String.fromCharCode(0xe000), MID = String.fromCharCode(0xe001), CLOSE = String.fromCharCode(0xe002)
   const track = { id: 'flow-sung', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
   // Saved before 0.4.92: the source's romaji was written anew here and what it said went with it.
-  const cached: LyricsDocument = { trackId: track.id, providerRevision: 48, providerContext: 'community::10000', offsetMs: 1400, translationRecheck: 1, tracks: [
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 49, providerContext: 'community::10000', offsetMs: 1400, translationRecheck: 1, tracks: [
     { id: `${track.id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
     { id: `${track.id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
     { id: `${track.id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
@@ -246,7 +246,7 @@ it('looks a saved song up once more for what its source romaji says about the ka
 it('keeps the saved song when that lookup fails, and does not ask again while the app runs', async () => {
   vi.useFakeTimers()
   const track = { id: 'flow-sung-offline', name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
-  const cached: LyricsDocument = { trackId: track.id, providerRevision: 48, providerContext: 'community::10000', translationRecheck: 1, tracks: [
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 49, providerContext: 'community::10000', translationRecheck: 1, tracks: [
     { id: `${track.id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
     { id: `${track.id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
     { id: `${track.id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
@@ -271,7 +271,7 @@ it('keeps the saved song when that lookup fails, and does not ask again while th
   expect(useAppStore.getState().lyrics?.tracks).toEqual(cached.tracks)
 })
 
-const savedBeforeSungReadings = (id: string): LyricsDocument => ({ trackId: id, providerRevision: 48, providerContext: 'community::10000', translationRecheck: 1, tracks: [
+const savedBeforeSungReadings = (id: string): LyricsDocument => ({ trackId: id, providerRevision: 49, providerContext: 'community::10000', translationRecheck: 1, tracks: [
   { id: `${id}-original`, kind: 'original', language: 'ja', label: '日本語', source: '网易云音乐', lines: [{ startMs: 1000, text: 'あの夜君がいた' }] },
   { id: `${id}-romaji-0`, kind: 'romanization', language: 'romaji', label: 'Romaji', source: '网易云音乐 · 罗马音 · 自动补全', generatedRomanizationRevision: 4, lines: [{ startMs: 1000, text: 'ano yoru kun ga ita' }] },
   { id: `${id}-zh-Hans-1`, kind: 'translation', language: 'zh-Hans', label: '中文', source: '网易云音乐 · 翻译', lines: [{ startMs: 1000, text: '那一夜你在' }] }
@@ -316,4 +316,30 @@ it('asks again for sung readings when the lookup was cancelled before its answer
   usePlaybackConnection(); cleanup = effects[before + 2]()
   await vi.advanceTimersByTimeAsync(320)
   expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it.each(['unconfirmed', 'heard', 'exact'] as const)('a lookup that finds nothing withdraws a saved search result of older rules only when nothing confirmed it; saved=%s', async kind => {
+  vi.useFakeTimers()
+  const track = { id: `flow-withdraw-${kind}`, name: 'test', artist: '', album: '', coverUrl: '', durationMs: 10000 }
+  const cached: LyricsDocument = { trackId: track.id, providerRevision: 48, providerContext: 'community::10000', tracks: [
+    { id: `${track.id}-original`, kind: 'original', language: 'zh-Hans', label: '中文原文', source: kind === 'exact' ? 'LRCLIB · 精确匹配' : '网易云音乐 · 搜索候选', lines: [{ startMs: 1000, text: '为测试写的一行' }] }
+  ], ...(kind === 'heard' ? { listenedOffset: { timingKey: 'key', state: 'decided' as const, offsetMs: 0, lines: 7, measuredAt: 1 } } : {}) }
+  const fetch = vi.fn().mockResolvedValue(null)
+  vi.stubGlobal('window', { setTimeout, clearTimeout, syllable: { lyrics: { fetch, romanize: vi.fn().mockResolvedValue([]) } } })
+  useAppStore.setState({ demoMode: false, connected: false, lyrics: null, library: { [track.id]: cached },
+    playback: { track, positionMs: 0, observedAtMs: 0, isPlaying: false } })
+  usePlaybackConnection(); cleanup = effects[2]()
+  await vi.advanceTimersByTimeAsync(320)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  const state = useAppStore.getState()
+  if (kind === 'unconfirmed') {
+    expect(state.library[track.id]).toBeUndefined()
+    expect(state.lyrics?.tracks).toEqual([])
+  } else {
+    expect(state.library[track.id]).toBe(cached)
+    expect(state.lyrics?.tracks[0]?.lines[0].text).toBe('为测试写的一行')
+  }
+  // Nothing is asked again by itself: the song is looked up when it next plays.
+  await vi.advanceTimersByTimeAsync(15000)
+  expect(fetch).toHaveBeenCalledTimes(1)
 })

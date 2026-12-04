@@ -34,9 +34,25 @@ process.on('exit', () => { try { fs.rmSync(target, { recursive: true, force: tru
 
 const collect = () => {
   const saved = JSON.parse(localStorage.getItem('syllable-preferences') || 'null')
-  return Object.values(saved?.state?.library || {}).map(doc => {
+  // With Spotify's crossfade on, the length saved with a song is the recording's own shortened by whole seconds
+  // (src/lib/fade-trim.ts). The app looks lyrics up by the recording's length, so a replay has to as well: restored
+  // here where the length of the lyric file matched for the song says the saved one is the short one. A third of one
+  // library was saved that way, and replayed seven seconds short it tested other lookups than the app makes.
+  const docs = Object.values(saved?.state?.library || {})
+  // The crossfade time is one setting: the whole-second drop most of the shortened songs show.
+  const fits = (doc, seconds) => {
+    const reported = doc.track?.durationMs, matched = doc.sourceDurationMs
+    if (!(reported > 0) || !(matched > 0)) return false
+    const restored = Math.abs(reported + seconds * 1000 - matched)
+    return restored <= 1500 && restored + 400 <= Math.abs(reported - matched)
+  }
+  const tally = Array.from({ length: 13 }, (_, seconds) => seconds < 3 ? 0 : docs.filter(doc => fits(doc, seconds)).length)
+  const fadeSeconds = Math.max(...tally) >= 5 ? tally.indexOf(Math.max(...tally)) : 0
+  const releaseLength = doc => fadeSeconds && fits(doc, fadeSeconds) ? doc.track.durationMs + fadeSeconds * 1000 : undefined
+  return docs.map(doc => {
     const original = (doc.tracks || []).find(track => track.kind === 'original')
-    return { track: doc.track, language: original?.language, source: original?.source,
+    const restored = releaseLength(doc)
+    return { track: restored ? { ...doc.track, sourceDurationMs: restored } : doc.track, language: original?.language, source: original?.source,
       lines: (original?.lines || []).map(line => [line.startMs, line.text]),
       // Every saved track as the renderer has it, for saved-row-assignment.mjs.
       untimed: Boolean(doc.untimedOriginal),

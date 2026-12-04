@@ -1,5 +1,11 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.6': [
+    'Some English titles (words with two different consonants in a row, such as Untrue or Action) used to be read as romanized Japanese. The kana of the Japanese title a source lists did not spell them, so the entry of the song itself was ruled out and no lyrics were found. They are found now, and an entry whose length equals that of this recording counts even when the title cannot be read as its kana.',
+    'A length that "equals that of this recording" now means within a hundredth of a second: within a tenth, one song in twenty meets another song by the same artist.',
+    'Chinese songs that Spotify names in traditional characters now also match the entries NetEase Cloud Music, Kugou and LRCLIB list in simplified ones (only QQ Music did before), so the source menu has their timelines too.',
+    'Songs already in the library are looked up once more the next time they play.'
+  ],
   '0.5.5': [
     'A song whose title Spotify shows in English or in Latin letters no longer gets the lyrics of another song by the same artist: such a song is matched only by an entry on the same album, or one whose length equals that of this recording to the millisecond. When one of several candidates has exactly that length, it is the one used, and its translation comes back with it.',
     'Lyrics matched that way before, and never confirmed by listening calibration, are taken out of the library when a new lookup finds nothing for the song.',

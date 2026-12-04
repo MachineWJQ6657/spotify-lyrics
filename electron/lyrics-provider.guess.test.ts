@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { fetchLyrics, weightedScore } from './lyrics-provider'
+import { fetchLyrics, looksLikeRomaji, weightedScore } from './lyrics-provider'
 
 // Spotify shows a title in English or in Latin letters where a Chinese service lists the native one. With no word in
 // common, only the artist, the album and the length can say that an entry is the playing song.
@@ -9,7 +9,11 @@ describe('an entry whose title shares no writing with the playing one', () => {
 
   it('is the song when its length is the recording own to the millisecond', () => {
     expect(score(201_437, '別の文字の題名')).toBeGreaterThanOrEqual(58)
-    expect(score(201_390, '別の文字の題名')).toBeGreaterThanOrEqual(58)
+    expect(score(201_431, '別の文字の題名')).toBeGreaterThanOrEqual(58)
+  })
+
+  it('is not the song for being some hundredths of a second away: another song of the artist is that close one time in twenty', () => {
+    for (const lengthMs of [201_390, 201_500, 201_366]) expect(score(lengthMs, '別の文字の題名'), String(lengthMs)).toBeLessThan(58)
   })
 
   it('is not the song for being a second or two away: the artist has other songs of that length', () => {
@@ -25,6 +29,31 @@ describe('an entry whose title shares no writing with the playing one', () => {
     const onAlbum = { ...playing, album: '同じアルバム' }
     expect(score(203_000, '同じアルバム', onAlbum)).toBeGreaterThanOrEqual(58)
     expect(score(215_000, '同じアルバム', onAlbum)).toBeLessThan(58)
+  })
+})
+
+describe('a title in Latin letters read as romanized Japanese', () => {
+  it('is one made of Japanese syllables, with doubled consonants and the m before b and p', () => {
+    for (const title of ['Asa no Kaze', 'Kekkon Shiki', 'Zasshi no Hito', 'Matcha to Yuki', 'Shimbun wo Yomu', 'Hontou no Koto']) expect(looksLikeRomaji(title), title).toBe(true)
+  })
+
+  it('is not an English word with two different consonants in a row', () => {
+    for (const title of ['Untrue', 'Action', 'Station', 'Pasta Night', 'Fantastic']) expect(looksLikeRomaji(title), title).toBe(false)
+  })
+
+  const playing = { track: 'Parade', artist: 'Same Singer', album: 'Parade', durationMs: 201_437 }
+  // The native title is the English word in katakana: its kana are not a spelling of "parade".
+  const score = (lengthMs: number, query = playing) => weightedScore('パレード', 'Same Singer', lengthMs, query, true, 'パレード')
+
+  it('is still the song when it is an English word and the length is the recording own', () => {
+    expect(looksLikeRomaji('Parade')).toBe(true)
+    expect(score(201_437)).toBeGreaterThanOrEqual(58)
+  })
+
+  it('rules an entry out when its kana are not the title and the length only comes close', () => {
+    expect(score(201_390)).toBe(0)
+    expect(score(203_100)).toBe(0)
+    expect(score(201_000, { ...playing, durationMs: 201_000 })).toBe(0)
   })
 })
 

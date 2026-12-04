@@ -42,7 +42,10 @@ const containsJapanese = (value: string) => /[\u3040-\u30ff\u3400-\u9fff]/.test(
 // Revision 49: an entry under another title of the artist is the song only on its album or on the recording's own
 // length, a file listed several times by one provider is one witness, and a file for a shorter cut gives way to the
 // complete one. Saved songs are looked up once more; a search result nothing confirmed goes when nothing is found.
-const LYRICS_PROVIDER_REVISION = 49
+// Revision 50: an English title is no longer read as romanized Japanese for having two consonants in a row, the
+// recording's own length means within a hundredth of a second, and Chinese names are compared in one writing by
+// every provider. Saved songs are looked up once more.
+const LYRICS_PROVIDER_REVISION = 50
 /**
  * Raised when translation matching learns to find more (0.4.68: entries of
  * another length with the same words). A saved song without a Chinese

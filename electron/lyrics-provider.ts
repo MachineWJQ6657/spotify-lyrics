@@ -1880,7 +1880,10 @@ export function lyricHeaderCompatible(value: string, title: string) {
  * ("Haru wo Tsugeru", "Byoushinwo Kamu"), unlike English ("Fig Smoke"). */
 export function looksLikeRomaji(title: string) {
   const words = title.normalize('NFKC').toLowerCase().replace(/[^a-z\s]/g, ' ').split(/\s+/).filter(Boolean)
-  const syllables = /^(?:(?:ky|gy|sh|ch|ny|hy|by|py|my|ry|ts|j|f|k|g|s|z|t|d|n|h|b|p|m|y|r|w|v)?[aeiou]|n|[kgsztdhbpmrjcf](?=[kgsztdhbpmrjcf]))+$/
+  // Two consonants in a row are a doubled one ("kekkon", "zasshi", "matcha") or the m some write before b, p and m.
+  // Any pair used to pass, so "Untrue" and "Action" read as romanized Japanese and the kana of the native title,
+  // which they are not a spelling of, ruled the song's own entry out.
+  const syllables = /^(?:(?:ky|gy|sh|ch|ny|hy|by|py|my|ry|ts|j|f|k|g|s|z|t|d|n|h|b|p|m|y|r|w|v)?[aeiou]|n|([kgsztdhbpmrjcf])(?=\1)|t(?=ch)|m(?=[bpm]))+$/
   return words.length > 0 && words.join('').length >= 4 && words.every(word => syllables.test(word))
 }
 
@@ -1905,7 +1908,32 @@ export function kanaSkeletonMatches(nativeTitle: string, latinTitle: string): bo
   return true
 }
 
+/** The same master has the same length to the millisecond on Spotify and on a service that states milliseconds: of the
+ * entries of a library's own songs, half were within 2 ms and the titles written in another script all within 1.
+ * Within 100 ms, one song in twenty had ANOTHER song of its artist (within 10 ms, one in a hundred). */
+const SAME_MASTER_MS = 10
+
+/**
+ * How well an entry of a lyric source fits the playing song, 0 to 100; 58 and more is taken for the song.
+ *
+ * Spotify shows many Chinese songs in traditional characters and the Chinese services list them in simplified ones
+ * (the two ways of writing a three-character name can share one character). Names that differ only in that are the
+ * same name: the entry is also scored with both sides written one way, and the better reading counts.
+ *
+ * Only where a title or an artist is written the traditional way. An album alone is not a reason: a Japanese album
+ * that someone typed in simplified characters would bring one more file of a song into the choice, and for a song of
+ * one library that changed which file was shown with nothing gained.
+ */
 export function weightedScore(candidateTrack: string, candidateArtist: string, candidateDurationMs: number, query: { track: string; artist: string; album?: string; durationMs?: number }, synced: boolean, candidateAlbum = '') {
+  const asWritten = scoreAsWritten(candidateTrack, candidateArtist, candidateDurationMs, query, synced, candidateAlbum)
+  const written = [candidateTrack, candidateArtist, query.track, query.artist, candidateAlbum, query.album ?? '']
+  const folded = written.map(simplifiedForm)
+  if (folded.slice(0, 4).every((value, index) => value === written[index])) return asWritten
+  return Math.max(asWritten, scoreAsWritten(folded[0], folded[1], candidateDurationMs,
+    { ...query, track: folded[2], artist: folded[3], album: query.album === undefined ? undefined : folded[5] }, synced, folded[4]))
+}
+
+function scoreAsWritten(candidateTrack: string, candidateArtist: string, candidateDurationMs: number, query: { track: string; artist: string; album?: string; durationMs?: number }, synced: boolean, candidateAlbum = '') {
   if (recordingEdition(`${candidateTrack} ${candidateAlbum}`) !== recordingEdition(`${query.track} ${query.album ?? ''}`)) return 0
   let track = Math.max(scriptAwareSimilarity(candidateTrack, query.track), scriptAwareSimilarity(cleanTrackTitle(candidateTrack), cleanTrackTitle(query.track)))
   const directArtist = Math.max(similarity(candidateArtist, query.artist, true), similarity(primaryArtist(candidateArtist), primaryArtist(query.artist), true))
@@ -1940,14 +1968,18 @@ export function weightedScore(candidateTrack: string, candidateArtist: string, c
   const candidateWriting = titleWriting(cleanTrackTitle(candidateTrack))
   const queryWriting = titleWriting(cleanTrackTitle(query.track))
   const crossScriptTitle = candidateWriting !== 'mixed' && queryWriting !== 'mixed' && candidateWriting !== queryWriting
+  const sameMaster = Boolean(query.durationMs && candidateDurationMs) && durationDelta <= SAME_MASTER_MS
+    && candidateDurationMs % 1000 !== 0 && query.durationMs! % 1000 !== 0
   if (track < .3 && crossScriptTitle) {
     // A romanized title (not an English one) must agree with the native
     // title's kana: "Haru wo Tsugeru" is 春を告げる, never the same artist's
     // other song of similar length that the duration rule below would accept.
     const [native, latin] = candidateWriting === 'cjk' ? [cleanTrackTitle(candidateTrack), cleanTrackTitle(query.track)] : [cleanTrackTitle(query.track), cleanTrackTitle(candidateTrack)]
+    // An English word can be spelled like one ("Paradise" for パラダイス): the recording's own length outweighs
+    // that reading of the title.
     if (looksLikeRomaji(latin)) {
       const kana = kanaSkeletonMatches(native, latin)
-      if (kana === false) return 0
+      if (kana === false && !sameMaster) return 0
       if (kana === true && artist >= .86) track = .8
     }
   }
@@ -1964,7 +1996,6 @@ export function weightedScore(candidateTrack: string, candidateArtist: string, c
     // あのころ見た光, three unrelated titles for one English one). Where another source had the song, its words
     // voted the guess out; where none had, the guess was what the listener saw: a Chinese rap under a Japanese
     // instrumental producer's title. A whole-second length says nothing of the kind, however close.
-    const sameMaster = durationDelta <= 100 && candidateDurationMs % 1000 !== 0 && query.durationMs % 1000 !== 0
     if (album >= .72) track = .74
     else if (sameMaster) track = transliteratedArtist ? .42 + .30 * durationFingerprint : .58
   }

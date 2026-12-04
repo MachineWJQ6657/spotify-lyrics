@@ -29,6 +29,14 @@ Where things stand on 2026-12-02:
   file for a shorter cut gives way to a complete one, and a saved search result that nothing confirmed is withdrawn
   when the new lookup finds nothing (`src/lib/unconfirmed-search-result.ts`). Provider revision 49. Nothing in it
   belongs to one system.
+- **2026-12-04, from Windows:** `main` carries **0.5.6**, three more matching rules in `weightedScore()`: a Latin
+  title counts as romanized Japanese only when its consonant pairs are doubled ones (an English word with "tr" or
+  "ct" used to be vetoed by the kana of the native title), the recording's own length means within 10 ms (within
+  100 ms one song in twenty met another song of its artist), and a title or artist written in traditional Chinese
+  is also compared in simplified characters, for every provider. Provider revision 50. Neither 0.5.5 nor 0.5.6 is
+  published as a release: the owner said not yet, so installed copies stay on 0.5.4. The library replay now uses
+  the length the app looks a song up by (`dump-originals.cjs` restores a crossfade-shortened one). Nothing in it
+  belongs to one system.
 - Two checks of `scripts/verify-package.cjs` looked for the exact text of lines the port changed
   (`Menu.setApplicationMenu(null)`, `new Tray(iconPath)`); they now accept the macOS branch beside it. A change to
   `electron/main.ts` made on the Mac can fail that script without failing a test: it only runs on a Windows package.

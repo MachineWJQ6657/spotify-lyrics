@@ -105,6 +105,15 @@ and the NetEase entries' own rows; add `romaji` as the last argument for the
 romanization. Rebuild `provider-new.mjs` after each edit. Everything written
 here is the user's library or provider responses and stays in `.qa-scratch/`.
 
+The dump gives each song the length the app looks it up by. With Spotify's
+crossfade on, the length saved with a song is the recording's shortened by the
+crossfade time, and the app restores it before a lookup (`src/lib/fade-trim.ts`);
+`dump-originals.cjs` does the same wherever the matched lyric file's length
+says the saved one is the short one. Before 0.5.6 it did not, and a third of a
+library saved under a 7 s crossfade was replayed seven seconds short: those
+replays tested lookups the app never makes. Songs saved without a matched
+length keep the saved one, which may be either; try such a song with both.
+
 The comparison shows what a change did. `gaps.mjs` shows what is wrong without
 one: with the whole library cached (`--every 1 --offset 0`, about an hour of
 live requests the first time), it replays every song with one build and lists

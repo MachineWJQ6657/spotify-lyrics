@@ -29,10 +29,11 @@ describe('names in traditional and in simplified Chinese', () => {
     expect(traditional.filter(character => written.has(character))).toEqual([])
   })
 
-  it('lets a song listed in simplified characters match the one Spotify shows in traditional ones, once both are folded', () => {
+  it('lets a song listed in simplified characters match the one Spotify shows in traditional ones', () => {
     const query = { track: '聽見下雨的聲音', artist: '周杰倫', album: '哎呦，不錯哦', durationMs: 279_000 }
     const folded = { ...query, track: simplifiedForm(query.track), artist: simplifiedForm(query.artist), album: simplifiedForm(query.album) }
-    expect(weightedScore('听见下雨的声音', '周杰伦', 279_000, query, true, '哎呦，不错哦')).toBe(0)
+    // The scorer writes both sides one way itself (0.5.6); a caller that has done so already gets the same answer.
+    expect(weightedScore('听见下雨的声音', '周杰伦', 279_000, query, true, '哎呦，不错哦')).toBe(100)
     expect(weightedScore('听见下雨的声音', '周杰伦', 279_000, folded, true, '哎呦，不错哦')).toBe(100)
     // Another singer stays another singer, and another title another title.
     expect(weightedScore('听见下雨的声音', '魏如昀', 279_000, folded, true, '哎呦，不错哦')).toBe(0)

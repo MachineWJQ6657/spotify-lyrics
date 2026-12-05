@@ -57,6 +57,12 @@ interface SyllableApi {
     beginMove(): void
     moveTo(x: number, y: number): void
     endMove(): void
+    /** Resize by a handle drawn in the lyrics window; the main process follows the pointer itself. */
+    beginResize(edge: import('../electron/overlay-resize').ResizeEdge): void
+    resizeTo(): void
+    endResize(): void
+    /** When to draw the window's frame and handles (electron/main.ts publishOverlayFrame). */
+    onFrameChanged(callback: (shown: boolean) => void): () => void
     setPosition(position: 'top' | 'center' | 'bottom'): Promise<{ x: number; y: number; width: number; height: number }>
     resetPosition(): Promise<{ x: number; y: number; width: number; height: number }>
     setMovable(value: boolean): Promise<boolean>
@@ -68,6 +74,15 @@ interface SyllableApi {
   window: { show(section?: 'overlay-settings'): Promise<boolean>; onShowSection?(callback: (section: string) => void): () => void; minimize(): Promise<void>; maximize(): Promise<void>; setFullScreen?(on: boolean): Promise<boolean>; close(): Promise<void>;
     visibility(): Promise<boolean>; onVisibilityChanged(callback: (visible: boolean) => void): () => void }
   /** Windows login item (installed build only). */
+  /** Listening calibration, as the bar over the desktop lyrics sees it (src/hooks/useListenBridge.ts). */
+  listen?: {
+    /** Asks the main window to listen to the current song again. False when it could not be asked. */
+    relisten(): Promise<boolean>
+    onRelistenRequest(callback: () => void): () => void
+    publishState(state: import('./lib/listen-bar').ListenBarState): void
+    state(): Promise<import('./lib/listen-bar').ListenBarState | null>
+    onState(callback: (state: import('./lib/listen-bar').ListenBarState | null) => void): () => void
+  }
   /** Small covers kept for songs played on this computer, by song id (electron/cover-store.ts). */
   library?: { covers(trackIds: string[]): Promise<Record<string, string>> }
   app?: { loginItem(): Promise<{ supported: boolean; enabled: boolean }>; setLoginItem(enabled: boolean): Promise<{ supported: boolean; enabled: boolean }>; setLanguage?(language: 'zh' | 'en'): Promise<boolean>; setIcon?(icon: 'dark' | 'light' | 'green'): Promise<boolean>; recentErrors?(): Promise<string[]>; revealErrorLog?(): Promise<boolean>; copyText?(text: string): Promise<boolean>; updateState?(): Promise<AppUpdateState>; checkUpdate?(): Promise<AppUpdateState>; installUpdate?(): Promise<boolean>; onUpdateState?(callback: (state: AppUpdateState) => void): () => void }

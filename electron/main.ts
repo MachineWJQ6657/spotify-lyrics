@@ -27,6 +27,8 @@ import { DiagnosticExporter } from './diagnostic-export'
 import { sanitizeLyricDiagnosticContext } from '../src/lib/sync-diagnostics'
 import { createQaChecks } from './qa-checks'
 import { overlayInputState } from './overlay-input'
+import { OVERLAY_CONTROLS_WIDTH, parseListenBarState, type ListenBarState } from '../src/lib/listen-bar'
+import { isResizeEdge, OVERLAY_MIN_HEIGHT, OVERLAY_MIN_WIDTH, resizedOverlayBounds, type ResizeEdge } from './overlay-resize'
 import { OverlayLayoutGate } from './overlay-layout'
 import { isOverOverlayRegion } from './overlay-hover'
 import { searchSongs } from './song-search'
@@ -126,7 +128,20 @@ const diagnosticExporter = new DiagnosticExporter()
 let overlayClickThrough = false
 let overlayMouseIgnored = false
 let overlayMovable = true
-let overlayPointerDrag: { cursor: Electron.Point; bounds: Electron.Rectangle; fromControls: boolean; controlsWereVisible: boolean } | null = null
+/** What the main window last said about listening calibration for the current song. */
+let listenBarState: ListenBarState | null = null
+/** A move of the lyrics by pointer, or with `edge` a resize by one of the handles the lyrics page draws. */
+let overlayPointerDrag: { cursor: Electron.Point; bounds: Electron.Rectangle; fromControls: boolean; controlsWereVisible: boolean; edge?: ResizeEdge; target?: Electron.Rectangle } | null = null
+/** The pointer reached the unlocked lyrics and is still inside their window: all of it takes input (overlay-input.ts). */
+let overlayEngaged = false
+/** Whether the lyrics page has been told to draw the window's frame and handles. */
+let overlayFrameShown = false
+/** The frame is drawn until then after an unlock, wherever the pointer is: it shows what was unlocked. */
+let overlayFrameUntil = 0
+/** Self-tests only (--syllable-qa-view): where the pointer is taken to be, so no test moves the user's mouse. */
+let qaCursor: Electron.Point | null = null
+/** The pointer, for everything that asks whether it is over the lyrics. */
+const cursorPoint = () => qaCursor ?? screen.getCursorScreenPoint()
 let overlayNativeGesture = false
 let overlayPointerCaptured = false
 let overlayFirstPaintReady: Promise<boolean> = Promise.resolve(false)
@@ -291,7 +306,7 @@ function publishOverlayVisibility(visible: boolean) {
   for (const window of [mainWindow, overlayWindow, overlayControlsWindow]) if (window && !window.isDestroyed()) window.webContents.send('overlay:visibility-changed', visible)
 }
 
-const overlayControlsSize = { width: 290, height: 40 }
+const overlayControlsSize = { width: OVERLAY_CONTROLS_WIDTH, height: 40 }
 
 /** Shown and not destroyed. Never throws for a window torn down under a pending timer. */
 function isShown(window: BrowserWindow | null | undefined): window is BrowserWindow {
@@ -435,7 +450,7 @@ function refreshTransparentHoverTracking() {
   const tick = () => {
     transparentHoverTimer = null
     if (quitting || !isShown(overlayWindow)) return
-    const cursor = screen.getCursorScreenPoint()
+    const cursor = cursorPoint()
     sampleTransparentHover(cursor)
     const pollMs = overlayInputState({ bounds: overlayWindow.getBounds(), cursor, regions: overlayHitRegions,
       layoutReady: overlayLayout.ready, movable: overlayMovable, clickThrough: overlayClickThrough }).pollMs
@@ -447,7 +462,11 @@ function refreshTransparentHoverTracking() {
 function sampleTransparentHover(cursor: Electron.Point) {
     if (quitting || !isShown(overlayWindow) || !overlayControlsWindow || overlayControlsWindow.isDestroyed()) return
     applyOverlayMouseIgnore(overlayInputTransparent(cursor))
-    const overLyrics = isOverOverlayRegion(cursor, overlayWindow.getBounds(), overlayHitRegions)
+    publishOverlayFrame()
+    const lyricBounds = overlayWindow.getBounds()
+    // Engaged, the whole window is the lyrics: the bar stays while the pointer is on its way to a handle.
+    const overLyrics = isOverOverlayRegion(cursor, lyricBounds, overlayEngaged
+      ? [{ x: 0, y: 0, width: lyricBounds.width, height: lyricBounds.height }] : overlayHitRegions)
     const intent = advanceHoverIntent(overlayHoverIntent, Date.now(), cursor, overLyrics)
     overlayHoverIntent = intent.state
     // Over the lyrics keeps an open bar open, unless the pointer has been parked there.
@@ -501,6 +520,8 @@ async function recoverOverlayControls() {
   if (!overlayControlsWindow || overlayControlsWindow.isDestroyed()) return false
   overlayControlsWindow.setOpacity(1)
   controlsRecoveryUntil = Date.now() + 4000
+  overlayFrameUntil = controlsRecoveryUntil
+  publishOverlayFrame()
   overlayControlsSuppressedUntil = 0
   syncOverlayControlsBounds()
   overlayControlsWindow.showInactive()
@@ -574,6 +595,8 @@ function hideOverlay() {
   overlayDragSettleTimer = null
   overlayControlsWindow?.setOpacity(1)
   overlayWindow.hide()
+  overlayEngaged = false
+  publishOverlayFrame()
   stopOverlayControlsVisibilityTracking()
   stopOverlayMouseTracking()
   publishOverlayVisibility(false)
@@ -602,6 +625,8 @@ function toggleOverlayLock() {
 }
 
 function setOverlayMovable(value: boolean) {
+  // Unlocked while on screen (the bar's lock button, the shortcut, the tray): show the window that can now be moved.
+  overlayFrameUntil = value && !overlayMovable && isShown(overlayWindow) ? Date.now() + 4000 : 0
   overlayMovable = value
   if (!value) cancelOverlayGesture()
   overlayWindow?.setMovable(value)
@@ -609,7 +634,75 @@ function setOverlayMovable(value: boolean) {
   // Lock passes every pixel through; explicit unlock restores drag/resize.
   setOverlayClickThrough(!value)
   for (const window of [mainWindow, overlayWindow, overlayControlsWindow]) if (window && !window.isDestroyed()) window.webContents.send('overlay:movable-changed', value)
+  publishOverlayFrame()
   return value
+}
+
+/** A handle of the lyrics page was pressed: the window's size follows the pointer from here until release. */
+function beginOverlayResize(edge: unknown, cursor: Electron.Point) {
+  if (overlayPointerDrag || !isResizeEdge(edge) || !overlayMovable || overlayClickThrough || !overlayWindow || overlayWindow.isDestroyed()) return false
+  cancelOverlayDisplayRecovery()
+  const controlsWereVisible = isShown(overlayControlsWindow)
+  overlayPointerDrag = { cursor, bounds: overlayWindow.getBounds(), fromControls: false, controlsWereVisible, edge }
+  applyOverlayMouseIgnore(false)
+  // The bar hangs on the window's top edge and would trail behind it.
+  if (controlsWereVisible) hideIfAlive(overlayControlsWindow)
+  publishOverlayFrame()
+  qaLog(`overlay resize start: ${JSON.stringify(overlayPointerDrag)}`)
+  return true
+}
+
+function continueOverlayResize(cursor: Electron.Point) {
+  const origin = overlayPointerDrag
+  if (!origin?.edge || !overlayMovable || !overlayWindow || overlayWindow.isDestroyed()) return
+  const target = resizedOverlayBounds(origin.bounds, origin.edge, cursor.x - origin.cursor.x, cursor.y - origin.cursor.y,
+    screen.getDisplayMatching(origin.bounds).workArea)
+  const wanted = origin.target ?? origin.bounds
+  if (wanted.x === target.x && wanted.y === target.y && wanted.width === target.width && wanted.height === target.height) return
+  origin.target = target
+  overlayWindow.setBounds(target, false)
+}
+
+function endOverlayResize() {
+  const origin = overlayPointerDrag
+  if (!origin?.edge) return
+  if (origin.target && overlayWindow && !overlayWindow.isDestroyed()) {
+    // The size asked for, to the pixel (a scaled screen rounds), with the edge that was not pressed where it was.
+    setExactOverlaySize(origin.target.width, origin.target.height)
+    const actual = overlayWindow.getBounds()
+    const x = origin.edge.includes('w') ? origin.bounds.x + origin.bounds.width - actual.width : origin.bounds.x
+    const y = origin.edge.includes('n') ? origin.bounds.y + origin.bounds.height - actual.height : origin.bounds.y
+    if (actual.x !== x || actual.y !== y) overlayWindow.setPosition(x, y, false)
+  }
+  finishOverlayPointerGesture('resize')
+}
+
+/** The end of a move or a resize by pointer: input goes back to the policy, the bar may return, the bounds are saved. */
+function finishOverlayPointerGesture(kind: 'drag' | 'resize') {
+  overlayPointerDrag = null
+  applyOverlayMouseIgnore(overlayInputTransparent())
+  publishOverlayFrame()
+  lastOverlayDragEndedAt = Date.now()
+  if (overlayControlsWindow && !overlayControlsWindow.isDestroyed()) {
+    overlayControlsWindow.setOpacity(1)
+    // Do not materialize a button underneath the pointer-up that finishes a
+    // lyric drag. On Windows that cross-HWND sequence can synthesize a click
+    // on the newly appeared open-client button. The hover tracker may show
+    // the controls again after the pointer sequence is safely over.
+    overlayControlsWindow.hide()
+  }
+  overlayControlsSuppressedUntil = Math.max(overlayControlsSuppressedUntil, lastOverlayDragEndedAt + 500)
+  if (overlayDragSettleTimer) clearTimeout(overlayDragSettleTimer)
+  overlayDragSettleTimer = setTimeout(() => {
+    overlayDragSettleTimer = null
+    if (overlayPointerDrag || !overlayWindow || overlayWindow.isDestroyed()) return
+    applyOverlayShape()
+    syncOverlayControlsBounds()
+    // The pointer usually still rests on the lyrics it just dragged.
+    updateControlsVisibility()
+  }, 520)
+  publishOverlayBounds()
+  qaLog(`overlay pointer ${kind} end: ${JSON.stringify(overlayWindow?.getBounds())}`)
 }
 
 function cancelOverlayGesture() {
@@ -635,14 +728,31 @@ function applyOverlayMouseIgnore(value: boolean) {
   qaLog(`overlay mouse ignored=${value}; regions=${overlayHitRegions.length}`)
 }
 
-function overlayInputTransparent(cursor = screen.getCursorScreenPoint()) {
-  if (!overlayMovable || overlayClickThrough) return true
+function overlayInputTransparent(cursor = cursorPoint()) {
+  if (!overlayMovable || overlayClickThrough) { overlayEngaged = false; return true }
   // Keep an already accepted drag/resize captured even beyond its initial
   // target, until release. A layout invalidation must not lose that gesture.
   if (overlayPointerDrag || overlayNativeGesture || overlayPointerCaptured) return false
   if (!overlayWindow || overlayWindow.isDestroyed()) return true
-  return overlayInputState({ bounds: overlayWindow.getBounds(), cursor, regions: overlayHitRegions,
-    layoutReady: overlayLayout.ready, movable: overlayMovable, clickThrough: overlayClickThrough }).ignoreMouse
+  const state = overlayInputState({ bounds: overlayWindow.getBounds(), cursor, regions: overlayHitRegions,
+    layoutReady: overlayLayout.ready, movable: overlayMovable, clickThrough: overlayClickThrough, engaged: overlayEngaged })
+  // Reaching the words or an edge engages the window; leaving its rectangle lets go again.
+  overlayEngaged = state.overInteractive
+  return state.ignoreMouse
+}
+
+/**
+ * Tells the lyrics page when to draw the window's frame and its resize handles: while the pointer is inside the
+ * unlocked window after reaching the words or an edge, during a move or a resize, and for the moments after an
+ * unlock, so it is plain what was unlocked. A locked window never draws them.
+ */
+function publishOverlayFrame() {
+  if (!overlayWindow || overlayWindow.isDestroyed()) return
+  const shown = overlayMovable && !overlayClickThrough && isShown(overlayWindow)
+    && (overlayEngaged || Boolean(overlayPointerDrag) || overlayNativeGesture || overlayPointerCaptured || Date.now() < overlayFrameUntil)
+  if (shown === overlayFrameShown) return
+  overlayFrameShown = shown
+  overlayWindow.webContents.send('overlay:frame-changed', shown)
 }
 
 function applyOverlayShape() {
@@ -763,8 +873,8 @@ function setExactOverlaySize(width: number, height: number, animate = false) {
     const widthError = actual.width - width
     const heightError = actual.height - height
     if (!widthError && !heightError) break
-    requestedWidth = Math.max(480, requestedWidth - widthError)
-    requestedHeight = Math.max(140, requestedHeight - heightError)
+    requestedWidth = Math.max(OVERLAY_MIN_WIDTH, requestedWidth - widthError)
+    requestedHeight = Math.max(OVERLAY_MIN_HEIGHT, requestedHeight - heightError)
   }
 }
 
@@ -953,6 +1063,7 @@ function createWindows() {
         : qaView === 'reopen' ? ['tray', 'close', 'overlay-preserved', 'reopen', 'repeat-close']
         : qaView?.startsWith('overlay-restore-check') ? ['bounds', 'visibility', 'appearance', 'preferences', 'native-lock', 'first-presentation', 'reopen-restored', 'unlock']
         : qaView === 'overlay-unlock' ? ['locked-poll', 'hover-dwell', 'hover', 'pass-through', 'bridge', 'hidden-stop', 'recover', 'state', 'shortcut', 'bounds']
+        : qaView === 'overlay-resize' ? ['locked-frame', 'unlock-frame', 'blank-passes', 'engage', 'engaged-interior', 'drawn', 'leave', 'resize-se', 'resize-nw', 'smallest', 'restored', 'measured', 'lock-cancels']
         : qaView === 'overlay-startup' ? ['restored', 'visible', 'unclipped', 'measured', 'native-input', 'uncloaked']
         : qaView === 'overlay-display-recovery' ? ['initial-layout', 'invalidated', 'fresh-layout', 'stale-rejected', 'locked-paint', 'native-coverage', 'bounds-preserved', 'visible', 'bounded-resets'] : [])
       if (qaView === 'overlay-startup' && overlayWindow) {
@@ -1072,6 +1183,99 @@ function createWindows() {
         checks.record('state', saved.positionLocked === false && saved.clickThrough === false && saved.overlayVisible === true)
         checks.record('shortcut', globalShortcut.isRegistered('CommandOrControl+Alt+U'))
         checks.record('bounds', JSON.stringify(initialBounds) === JSON.stringify(overlayWindow.getBounds()))
+      }
+      if (qaView === 'overlay-resize' && overlayWindow && overlayControlsWindow) {
+        // The frame, the engaged window and a resize by handle, with the pointer given as screen points:
+        // nothing is injected into the user's mouse.
+        const area = secondaryDisplay().workArea
+        await applyOverlayBounds({ x: area.x + 200, y: area.y + 300, width: 760, height: 220 })
+        await showOverlay()
+        await new Promise(resolve => setTimeout(resolve, 600))
+        const page = (code: string) => overlayWindow!.webContents.executeJavaScript(code)
+        const settle = (ms = 250) => new Promise(resolve => setTimeout(resolve, ms))
+        const near = (a: Electron.Rectangle, b: Electron.Rectangle) => (['x', 'y', 'width', 'height'] as const).every(key => Math.abs(a[key] - b[key]) <= 1)
+        setOverlayMovable(false)
+        await settle()
+        checks.record('locked-frame', !overlayFrameShown && !await page(`document.querySelector('.overlay-shell').classList.contains('framed')`)
+          && await page(`document.querySelectorAll('.overlay-handle').length`) === 0)
+        const start = overlayWindow.getBounds()
+        const at = (x: number, y: number) => ({ x: start.x + x, y: start.y + y })
+        // The pointer of this test: the sampler reads it wherever it reads the real one.
+        const point = (x: number, y: number) => { qaCursor = at(x, y); sampleTransparentHover(qaCursor) }
+        point(-100, -100)
+        setOverlayMovable(true)
+        const unlockedFrame = overlayFrameShown
+        overlayFrameUntil = 0
+        await settle(400)
+        // The words as the page measured them (the idle mark when nothing plays), and a spot well away from them and from the edges.
+        const words = overlayHitRegions[0]
+        const blank = { x: start.width - 60, y: start.height - 40 }
+        qaLog(`overlay resize regions: ${JSON.stringify(overlayHitRegions)}`)
+        point(-100, -100)
+        point(blank.x, blank.y)
+        // An unlock draws the frame for a while by itself; with that over, only the pointer does.
+        checks.record('unlock-frame', unlockedFrame)
+        checks.record('blank-passes', Boolean(words) && overlayMouseIgnored && !overlayEngaged && !overlayFrameShown)
+        if (words) point(words.x + words.width / 2, words.y + words.height / 2)
+        checks.record('engage', !overlayMouseIgnored && overlayEngaged && overlayFrameShown)
+        point(blank.x, blank.y)
+        await settle()
+        checks.record('engaged-interior', !overlayMouseIgnored && overlayEngaged && overlayFrameShown)
+        const drawn = await page(`(() => {
+          const shell = document.querySelector('.overlay-shell');
+          const handles = [...document.querySelectorAll('.overlay-handle')].map(element => { const r = element.getBoundingClientRect(); return [element.className.replace('overlay-handle edge-', ''), Math.round(r.width), Math.round(r.height), getComputedStyle(element, '::before').display]; });
+          return { framed: shell.classList.contains('framed'), handles, width: innerWidth, height: innerHeight };
+        })()`)
+        qaLog(`overlay frame drawn: ${JSON.stringify(drawn)}`)
+        checks.record('drawn', drawn.framed && drawn.handles.length === 8
+          && drawn.handles.every(([edge, width, height, display]: [string, number, number, string]) => display === 'block'
+            && (edge.length === 2 ? width === 28 && height === 28 : edge === 'n' || edge === 's' ? height === 12 && width === drawn.width - 56 : width === 12 && height === drawn.height - 56)))
+        point(-100, -100)
+        await settle()
+        checks.record('leave', overlayMouseIgnored && !overlayEngaged && !overlayFrameShown && !await page(`document.querySelector('.overlay-shell').classList.contains('framed')`))
+        // Bottom right corner: the size follows the pointer, the top left corner stays.
+        const press = at(start.width - 6, start.height - 6)
+        beginOverlayResize('se', press)
+        for (const step of [30, 60, 90, 120]) { continueOverlayResize({ x: press.x + step, y: press.y + step / 2 }); await settle(40) }
+        endOverlayResize()
+        await settle()
+        const grown = overlayWindow.getBounds()
+        checks.record('resize-se', near(grown, { x: start.x, y: start.y, width: start.width + 120, height: start.height + 60 }) && !overlayPointerDrag)
+        // Top left corner: the bottom right corner stays.
+        beginOverlayResize('nw', { x: grown.x + 5, y: grown.y + 5 })
+        continueOverlayResize({ x: grown.x + 5 - 50, y: grown.y + 5 - 30 })
+        await settle(60)
+        endOverlayResize()
+        await settle()
+        const widened = overlayWindow.getBounds()
+        checks.record('resize-nw', near(widened, { x: grown.x - 50, y: grown.y - 30, width: grown.width + 50, height: grown.height + 30 }))
+        beginOverlayResize('se', { x: 0, y: 0 })
+        continueOverlayResize({ x: -5000, y: -5000 })
+        await settle(60)
+        endOverlayResize()
+        await settle()
+        const smallest = overlayWindow.getBounds()
+        checks.record('smallest', near(smallest, { x: widened.x, y: widened.y, width: OVERLAY_MIN_WIDTH, height: OVERLAY_MIN_HEIGHT }))
+        beginOverlayResize('se', { x: 0, y: 0 })
+        continueOverlayResize({ x: start.x + start.width - (smallest.x + smallest.width), y: start.y + start.height - (smallest.y + smallest.height) })
+        endOverlayResize()
+        beginOverlayResize('nw', { x: 0, y: 0 })
+        continueOverlayResize({ x: start.x - smallest.x, y: start.y - smallest.y })
+        endOverlayResize()
+        await settle(900)
+        checks.record('restored', near(overlayWindow.getBounds(), start))
+        // The lyrics were measured again at the new size: the window answers to its text, not to an old layout.
+        const viewport = await page(`[innerWidth, innerHeight]`)
+        checks.record('measured', overlayLayout.ready && overlayHitRegions.length > 0 && Math.abs(viewport[0] - start.width) <= 1 && Math.abs(viewport[1] - start.height) <= 1)
+        beginOverlayResize('e', { x: 0, y: 0 })
+        const held = Boolean(overlayPointerDrag?.edge) && !overlayMouseIgnored && overlayFrameShown
+        setOverlayMovable(false)
+        continueOverlayResize({ x: 300, y: 0 })
+        await settle()
+        checks.record('lock-cancels', held && !overlayPointerDrag && overlayMouseIgnored && !overlayFrameShown && near(overlayWindow.getBounds(), start))
+        qaLog(`overlay resize: ${JSON.stringify({ start, grown, widened, smallest, end: overlayWindow.getBounds(), regions: overlayHitRegions })}`)
+        qaCursor = null
+        hideOverlay()
       }
       if (qaView?.startsWith('overlay-restore-check') && overlayWindow) {
         const area = secondaryDisplay().workArea
@@ -1475,7 +1679,7 @@ function createWindows() {
         checks.record('hidden', !mainWindow.isVisible() && !overlayWindow?.isVisible())
         checks.record('controls-hidden', Boolean(overlayControlsWindow && !overlayControlsWindow.isVisible()))
       }
-      if (qaView === 'overlay-controls' || qaView === 'overlay-drag-open-guard' || qaView === 'audio-sync' || liveAudioQa || qaView === 'performance' || qaView === 'reopen' || qaView === 'overlay-unlock' || qaView === 'overlay-startup' || qaView === 'overlay-display-recovery' || qaView?.startsWith('overlay-restore-check')) {
+      if (qaView === 'overlay-controls' || qaView === 'overlay-drag-open-guard' || qaView === 'audio-sync' || liveAudioQa || qaView === 'performance' || qaView === 'reopen' || qaView === 'overlay-unlock' || qaView === 'overlay-resize' || qaView === 'overlay-startup' || qaView === 'overlay-display-recovery' || qaView?.startsWith('overlay-restore-check')) {
         const result = checks.result()
         qaLog(`qa acceptance: ${JSON.stringify(result)}`)
         if (!result.passed) process.exitCode = 1
@@ -1516,7 +1720,7 @@ function createWindows() {
   const initialOverlayBounds = defaultOverlayBounds()
   overlayWindow = new BrowserWindow({
     ...initialOverlayBounds,
-    minWidth: 480, minHeight: 140,
+    minWidth: OVERLAY_MIN_WIDTH, minHeight: OVERLAY_MIN_HEIGHT,
     frame: false, transparent: true, backgroundColor: '#00000000', resizable: true, thickFrame: true, show: false, focusable: true, alwaysOnTop: true, skipTaskbar: true,
     ...MAC_FLOATING_WINDOW,
     hasShadow: false, webPreferences: { preload: path.join(directory, '../preload/preload.cjs'), contextIsolation: true, sandbox: true, spellcheck: false, backgroundThrottling: true }
@@ -1584,7 +1788,11 @@ function createWindows() {
     queueOverlayBounds(true)
   })
   void overlayWindow.loadURL(rendererUrl('#/overlay')).catch(error => qaLog(`overlay load failed: ${String(error)}`))
-  overlayWindow.webContents.on('did-finish-load', () => requestOverlayLayout('renderer-loaded'))
+  overlayWindow.webContents.on('did-finish-load', () => {
+    // A page loaded anew draws no frame until it is told to.
+    overlayFrameShown = false
+    requestOverlayLayout('renderer-loaded')
+  })
   overlayBoundsReady = windowBoundsStore.get().then(async storedBounds => {
     if (!overlayWindow || overlayWindow.isDestroyed()) return
     hadStoredOverlayBounds = Boolean(storedBounds)
@@ -2206,7 +2414,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     if (event.sender !== overlayWindow?.webContents || !overlayWindow.isVisible()) return
     // Renderer screenX/screenY may be physical pixels on mixed-DPI screens.
     // Always derive native input geometry from Electron's actual DIP cursor.
-    sampleTransparentHover(screen.getCursorScreenPoint())
+    sampleTransparentHover(cursorPoint())
   })
   ipcMain.on('overlay:pointer-capture', (event, active: boolean) => {
     if (event.sender !== overlayWindow?.webContents) return
@@ -2214,6 +2422,7 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     // lyric change or a tiny movement outside text must not sever capture.
     overlayPointerCaptured = active === true && overlayMovable && !overlayClickThrough
     applyOverlayMouseIgnore(overlayInputTransparent())
+    publishOverlayFrame()
   })
   ipcMain.handle('overlay:bounds', async () => { await Promise.all([overlayBoundsReady, overlaySettingsReady]); return overlayWindow?.getBounds() ?? defaultOverlayBounds() })
   ipcMain.handle('overlay:size', (_event, width: number, height: number) => {
@@ -2238,10 +2447,21 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
       if (fromControls) overlayControlsWindow.setOpacity(0)
       else overlayControlsWindow.hide()
     }
+    publishOverlayFrame()
     qaLog(`overlay pointer drag start: ${JSON.stringify(overlayPointerDrag)}`)
   })
+  // Resizing by a handle of the lyrics page. As with a move, the pointer is read here, never taken from the page.
+  ipcMain.on('overlay:resize-start', (event, edge: unknown) => {
+    if (event.sender === overlayWindow?.webContents) beginOverlayResize(edge, screen.getCursorScreenPoint())
+  })
+  ipcMain.on('overlay:resize-to', event => {
+    if (event.sender === overlayWindow?.webContents) continueOverlayResize(screen.getCursorScreenPoint())
+  })
+  ipcMain.on('overlay:resize-end', event => {
+    if (event.sender === overlayWindow?.webContents) endOverlayResize()
+  })
   ipcMain.on('overlay:move-to', event => {
-    if (!overlayMovable || (event.sender !== overlayWindow?.webContents && event.sender !== overlayControlsWindow?.webContents) || !overlayWindow || !overlayPointerDrag) return
+    if (!overlayMovable || (event.sender !== overlayWindow?.webContents && event.sender !== overlayControlsWindow?.webContents) || !overlayWindow || !overlayPointerDrag || overlayPointerDrag.edge) return
     // screen.getCursorScreenPoint() and BrowserWindow bounds both use
     // Electron's display-independent coordinates. Renderer screenX/screenY
     // can be physical pixels on mixed-DPI Windows desktops and caused gradual
@@ -2263,34 +2483,12 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
   ipcMain.on('overlay:move-end', event => {
     if (event.sender !== overlayWindow?.webContents && event.sender !== overlayControlsWindow?.webContents) return
     const origin = overlayPointerDrag
-    if (!origin || (event.sender === overlayControlsWindow?.webContents) !== origin.fromControls) return
+    if (!origin || origin.edge || (event.sender === overlayControlsWindow?.webContents) !== origin.fromControls) return
     if (origin && overlayWindow && !overlayWindow.isDestroyed()) {
       const bounds = overlayWindow.getBounds()
       if (bounds.width !== origin.bounds.width || bounds.height !== origin.bounds.height) setExactOverlaySize(origin.bounds.width, origin.bounds.height)
     }
-    overlayPointerDrag = null
-    applyOverlayMouseIgnore(overlayInputTransparent())
-    lastOverlayDragEndedAt = Date.now()
-    if (overlayControlsWindow && !overlayControlsWindow.isDestroyed()) {
-      overlayControlsWindow.setOpacity(1)
-      // Do not materialize a button underneath the pointer-up that finishes a
-      // lyric drag. On Windows that cross-HWND sequence can synthesize a click
-      // on the newly appeared open-client button. The hover tracker may show
-      // the controls again after the pointer sequence is safely over.
-      overlayControlsWindow.hide()
-    }
-    overlayControlsSuppressedUntil = Math.max(overlayControlsSuppressedUntil, lastOverlayDragEndedAt + 500)
-    if (overlayDragSettleTimer) clearTimeout(overlayDragSettleTimer)
-    overlayDragSettleTimer = setTimeout(() => {
-      overlayDragSettleTimer = null
-      if (overlayPointerDrag || !overlayWindow || overlayWindow.isDestroyed()) return
-      applyOverlayShape()
-      syncOverlayControlsBounds()
-      // The pointer usually still rests on the lyrics it just dragged.
-      updateControlsVisibility()
-    }, 520)
-    publishOverlayBounds()
-    qaLog(`overlay pointer drag end: ${JSON.stringify(overlayWindow?.getBounds())}`)
+    finishOverlayPointerGesture('drag')
   })
   ipcMain.handle('overlay:position', (_event, position: 'top' | 'center' | 'bottom') => {
     if (!overlayWindow) return defaultOverlayBounds()
@@ -2395,6 +2593,19 @@ if (hasSingleInstanceLock && !quitRequest) app.whenReady().then(async () => {
     if (mainWindow.isFullScreen() !== (on === true)) mainWindow.setFullScreen(on === true)
     return mainWindow.isFullScreen()
   })
+  // "立即重新校准" on the bar over the desktop lyrics. Listening runs in the main window: the request goes there,
+  // and what that window says about the current song comes back for the button (src/hooks/useListenBridge.ts).
+  ipcMain.handle('listen:relisten', event => {
+    if (event.sender !== overlayControlsWindow?.webContents || !mainWindow || mainWindow.isDestroyed()) return false
+    mainWindow.webContents.send('listen:relisten-request')
+    return true
+  })
+  ipcMain.on('listen:state', (event, state: unknown) => {
+    if (event.sender !== mainWindow?.webContents) return
+    listenBarState = parseListenBarState(state)
+    if (overlayControlsWindow && !overlayControlsWindow.isDestroyed()) overlayControlsWindow.webContents.send('listen:state-changed', listenBarState)
+  })
+  ipcMain.handle('listen:state-get', () => listenBarState)
   ipcMain.handle('window:show', (event, section?: unknown) => {
     const fromOverlay = event.sender === overlayWindow?.webContents || event.sender === overlayControlsWindow?.webContents
     if (fromOverlay && Date.now() - lastOverlayDragEndedAt < 650) {

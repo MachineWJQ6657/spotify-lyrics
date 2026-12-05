@@ -95,8 +95,6 @@ html:has(.overlay-controls-shell), body:has(.overlay-controls-shell) { min-width
   box-shadow: 0 14px 44px rgba(0,0,0,.35);
 }
 .overlay-surface::before { display: none; }
-.overlay-resize-cue { position: absolute; right: 5px; bottom: 5px; width: 12px; height: 12px; opacity: 0; pointer-events: none; border-right: 2px solid #fff; border-bottom: 2px solid #fff; transition: opacity 90ms linear; }
-.overlay-shell:hover .overlay-resize-cue { opacity: .28; }
 .overlay-shell.has-background .overlay-surface::before {
   display: block;
   background: radial-gradient(circle at 10% 120%, rgba(30,215,96,.15), transparent 40%), linear-gradient(110deg, rgba(255,255,255,.025), transparent 46%);
@@ -399,15 +397,50 @@ html:has(.overlay-controls-shell), body:has(.overlay-controls-shell),
 .overlay-controls-shell { display: flex; align-items: center; justify-content: center; gap: 1px; padding: 4px 8px; }
 .overlay-controls-shell .controls-drag { width: 22px; flex: none; }
 .overlay-controls-shell button { flex: none; }
+/* 0.5.7: "立即重新校准". Green while the song is being listened to; a disabled button (nothing to run now) keeps its
+   tooltip, which says why. */
+.overlay-controls-shell .controls-listen.listening, .overlay-controls-shell .controls-listen.listening:disabled { color: #1ed760; opacity: 1; }
 .controls-divider { width: 1px; height: 18px; margin: 0 4px; flex: none; background: rgba(255, 255, 255, .14); }
-/* Unlocked: hovering the lyrics shows the window's extent, so it is clear what
-   a drag moves and where the edges to resize are. Locked lyrics never do. */
+/* Unlocked: the window's extent shows while the pointer is in it (after reaching
+   the words or an edge), during a move or a resize and right after an unlock, so
+   it is clear what a drag moves and where it is resized. The main process says
+   when (.framed); locked lyrics never do. */
 .overlay-shell:not(.position-locked) .overlay-surface { transition: box-shadow 120ms linear, background-color 120ms linear; }
-.overlay-shell.no-background:not(.position-locked):hover .overlay-surface {
-  background: rgba(0, 0, 0, .22) !important;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28) !important;
+.overlay-shell.no-background.framed .overlay-surface {
+  background: rgba(0, 0, 0, .26) !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34) !important;
 }
-.overlay-shell.has-background:not(.position-locked):hover .overlay-surface { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28), 0 14px 44px rgba(0, 0, 0, .35); }
+.overlay-shell.has-background.framed .overlay-surface { box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .34), 0 14px 44px rgba(0, 0, 0, .35); }
+
+/* 0.5.7 overlay: resize handles. The window's own resize border is five pixels
+   of a rectangle that cannot be seen; these are 12 px along each edge and 28 px
+   at each corner, with a mark drawn while the frame shows. They lie over the
+   lyrics (which move the window), fixed to the window itself. Overlay.tsx sends
+   the drag to the main process, which sizes the window (overlay-resize.ts). */
+.overlay-handle { position: fixed; z-index: 6; touch-action: none; -webkit-app-region: no-drag; }
+.overlay-handle.edge-n, .overlay-handle.edge-s { left: 28px; right: 28px; height: 12px; cursor: ns-resize; }
+.overlay-handle.edge-e, .overlay-handle.edge-w { top: 28px; bottom: 28px; width: 12px; cursor: ew-resize; }
+.overlay-handle.edge-n { top: 0; } .overlay-handle.edge-s { bottom: 0; }
+.overlay-handle.edge-w { left: 0; } .overlay-handle.edge-e { right: 0; }
+.overlay-handle.edge-nw, .overlay-handle.edge-ne, .overlay-handle.edge-sw, .overlay-handle.edge-se { width: 28px; height: 28px; }
+.overlay-handle.edge-nw { left: 0; top: 0; cursor: nwse-resize; } .overlay-handle.edge-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.overlay-handle.edge-ne { right: 0; top: 0; cursor: nesw-resize; } .overlay-handle.edge-sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.overlay-handle::before { content: ''; position: absolute; display: none; box-sizing: border-box; border: 0 solid #fff; filter: drop-shadow(0 0 2px rgba(0, 0, 0, .85)); }
+.overlay-shell.framed .overlay-handle::before { display: block; }
+.overlay-handle:hover::before, .overlay-shell.resizing .overlay-handle:active::before { border-color: #1ed760; background-color: #1ed760; }
+/* Edges: a short bar at the middle. */
+.overlay-handle.edge-n::before, .overlay-handle.edge-s::before { left: calc(50% - 22px); width: 44px; height: 4px; border-radius: 2px; background-color: #fff; }
+.overlay-handle.edge-e::before, .overlay-handle.edge-w::before { top: calc(50% - 16px); width: 4px; height: 32px; border-radius: 2px; background-color: #fff; }
+.overlay-handle.edge-n::before { top: 3px; } .overlay-handle.edge-s::before { bottom: 3px; }
+.overlay-handle.edge-w::before { left: 3px; } .overlay-handle.edge-e::before { right: 3px; }
+/* Corners: an angle bracket. Its colour is the border's, so the hover fill above is cancelled here. */
+.overlay-handle.edge-nw::before, .overlay-handle.edge-ne::before, .overlay-handle.edge-sw::before, .overlay-handle.edge-se::before { width: 16px; height: 16px; background-color: transparent !important; }
+.overlay-handle.edge-nw::before { left: 3px; top: 3px; border-left-width: 4px; border-top-width: 4px; border-top-left-radius: 6px; }
+.overlay-handle.edge-ne::before { right: 3px; top: 3px; border-right-width: 4px; border-top-width: 4px; border-top-right-radius: 6px; }
+.overlay-handle.edge-sw::before { left: 3px; bottom: 3px; border-left-width: 4px; border-bottom-width: 4px; border-bottom-left-radius: 6px; }
+.overlay-handle.edge-se::before { right: 3px; bottom: 3px; border-right-width: 4px; border-bottom-width: 4px; border-bottom-right-radius: 6px; }
+/* A line is laid out again at every step of a resize: it does not fade in each time. */
+.overlay-shell.resizing .overlay-line-content { animation: none; }
 
 
 /* 0.4.64 overlay: optional preview of the next line. One row, dimmer than the

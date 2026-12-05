@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { overlayInputState, OVERLAY_INPUT_FAR_POLL_MS, OVERLAY_INPUT_NEAR_POLL_MS,
-  OVERLAY_INPUT_NEAR_MARGIN, type OverlayInputSnapshot } from './overlay-input'
+  OVERLAY_INPUT_NEAR_MARGIN, OVERLAY_INPUT_RESIZE_EDGE as EDGE, type OverlayInputSnapshot } from './overlay-input'
 
 const bounds = { x: -1600, y: -50, width: 800, height: 220 }
 const region = { x: 150, y: 70, width: 500, height: 60 }
@@ -24,14 +24,14 @@ describe('paint-independent overlay cursor input policy', () => {
   })
 
   it.each([
-    [0, 100], [7.99, 100], [792, 100], [799.99, 100],
-    [80, 0], [80, 7.99], [80, 212], [80, 219.99], [0, 0], [799.99, 219.99]
+    [0, 100], [EDGE - .01, 100], [800 - EDGE, 100], [799.99, 100],
+    [80, 0], [80, EDGE - .01], [80, 220 - EDGE], [80, 219.99], [0, 0], [799.99, 219.99]
   ])('preserves unlocked resize edge at (%s,%s)', (x, y) => {
     expect(state(x, y, { regions: [] }).overInteractive).toBe(true)
   })
 
   it('does not grow resize edges inward or outside the native HWND', () => {
-    for (const [x, y] of [[8, 100], [791.99, 100], [80, 8], [80, 211.99],
+    for (const [x, y] of [[EDGE, 100], [799.99 - EDGE, 100], [80, EDGE], [80, 219.99 - EDGE],
       [-0.01, 100], [800, 100], [80, -0.01], [80, 220]]) {
       expect(state(x, y, { regions: [] }).ignoreMouse).toBe(true)
     }
@@ -85,6 +85,18 @@ describe('paint-independent overlay cursor input policy', () => {
     expect(state(59.99, 100, { regions: partial }).ignoreMouse).toBe(false)
     expect(state(60, 100, { regions: partial }).ignoreMouse).toBe(true)
     expect(state(-1, 100, { regions: partial }).ignoreMouse).toBe(true)
+  })
+
+  it('takes every pixel of the window once the pointer has reached the lyrics, until it leaves the window', () => {
+    // Blank interior, far from the text and from the edges.
+    expect(state(80, 100).ignoreMouse).toBe(true)
+    expect(state(80, 100, { engaged: true })).toEqual({ ignoreMouse: false, overInteractive: true, pollMs: OVERLAY_INPUT_NEAR_POLL_MS })
+    // Also while the text is being measured again (a resize in progress).
+    expect(state(80, 100, { engaged: true, layoutReady: false, regions: [] }).ignoreMouse).toBe(false)
+    // Outside the window nothing is taken, and a locked window takes nothing.
+    for (const [x, y] of [[-1, 100], [800, 100], [80, -1], [80, 220]]) expect(state(x, y, { engaged: true }).ignoreMouse).toBe(true)
+    expect(state(80, 100, { engaged: true, movable: false }).ignoreMouse).toBe(true)
+    expect(state(80, 100, { engaged: true, clickThrough: true }).ignoreMouse).toBe(true)
   })
 
   it('uses a fast fallback near the HWND and backs off far away without IPC', () => {

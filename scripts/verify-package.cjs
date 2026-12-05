@@ -237,6 +237,8 @@ const checks = {
   matchingEvidence: main.includes('function isShorterCutOf(') && main.includes('sameMaster') && renderer.includes('withdrawLibraryDocument'),
   qqMusicSource: main.includes('function fetchQQ(') && main.includes('GetPlayLyricInfo') && main.includes('function qqTranslationFrom(') && renderer.includes('QQ音乐歌词') && /id: ["']qq["']/.test(renderer),
   nameReading: main.includes('function scoreAsWritten(') && main.includes('t(?=ch)|m(?=[bpm])'),
+  overlayHandles: renderer.includes('overlay-handle edge-') && main.includes('function beginOverlayResize(') && main.includes('overlay:frame-changed'),
+  listenBar: renderer.includes('controls-listen') && main.includes('listen:relisten-request') && preload.includes('listen:state-changed'),
   staticListeningIndicator: /\.listen-pulse\s*\{/.test(rendererCss) && !/\.listen-pulse\s*\{[^}]*animation/.test(rendererCss),
   nextTrackPrefetch: main.includes('/v1/me/player/queue') && main.includes('lyrics prefetch: next=') && main.includes('prefetched before the song change') && main.includes('rememberRomanized'),
   providerRequestBudget: main.includes('function lrclibTimelineHealthy(') && main.includes('function fetchKugouByKeyword(') && main.includes('function fetchKugouByFileHash('),

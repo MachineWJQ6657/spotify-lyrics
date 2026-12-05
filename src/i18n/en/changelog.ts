@@ -1,5 +1,10 @@
 /** English release notes by version, shown on the help page in English; a version without an entry shows the Chinese notes. */
 export const CHANGELOG_EN: Record<string, string[]> = {
+  '0.5.7': [
+    'The desktop lyrics can be resized by hand: unlocked, each edge has a strip 12 pixels wide to drag and each corner an area of 28, and the pointer turns into the resize arrow over them. Only the outermost 5 pixels of the window could be dragged before, and the edges of the window could not be seen.',
+    'The unlocked lyrics draw their own frame, a mark in each corner and a short bar on each edge: once the pointer has touched the lyrics or an edge, for as long as it stays inside the window, and for a few seconds after unlocking. The whole window can be dragged then, so a click on the way from the words to a corner no longer falls through to the window underneath. Locked, nothing is drawn and every click passes through, as before.',
+    'The bar above the lyrics has a "Calibrate again" button: one click listens to the song that is playing and calibrates it anew. The button is green while the song is being listened to, and its tooltip shows the current result for the song.'
+  ],
   '0.5.6': [
     'Some English titles (words with two different consonants in a row, such as Untrue or Action) used to be read as romanized Japanese. The kana of the Japanese title a source lists did not spell them, so the entry of the song itself was ruled out and no lyrics were found. They are found now, and an entry whose length equals that of this recording counts even when the title cannot be read as its kana.',
     'A length that "equals that of this recording" now means within a hundredth of a second: within a tenth, one song in twenty meets another song by the same artist.',

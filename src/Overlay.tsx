@@ -17,6 +17,8 @@ import { overlayColorVariables, overlayHex } from './lib/overlay-colors'
 import { lineSweep, type LineSweep } from './lib/overlay-paint'
 import { msUntilNextLyricChange, wallDelayMs } from './lib/lyric-clock'
 import { activeAcousticAnchor } from './lib/clock'
+import { RESIZE_EDGES, type ResizeEdge } from '../electron/overlay-resize'
+import { OVERLAY_CONTROLS_WIDTH } from './lib/listen-bar'
 
 export function Overlay() {
   usePlaybackConnection(false, false)
@@ -76,6 +78,12 @@ export function Overlay() {
   }, [pauseHiding, playing])
   const hiddenWhilePaused = hidesWhilePaused({ enabled: settings.overlayHideWhenPaused === true, locked: settings.positionLocked, playing, pausedForMs: pausedLong ? PAUSED_HIDE_DELAY_MS : 0 })
   const dragRef = useRef<{ pointerId: number; startX: number; startY: number; active: boolean } | null>(null)
+  // The window's frame and its eight resize handles. The main process says when they show: the pointer inside the
+  // unlocked window after reaching the words or an edge, a move or resize in progress, the moments after an unlock.
+  const [framed, setFramed] = useState(false)
+  useEffect(() => window.syllable.overlay.onFrameChanged(setFramed), [])
+  const resizeRef = useRef<{ pointerId: number; active: boolean } | null>(null)
+  const [resizing, setResizing] = useState(false)
   const layoutGeneration = useRef(0)
   const [layoutRevision, setLayoutRevision] = useState(0)
   // Shrink a line that does not fit the window (a long line wrapping to three
@@ -149,6 +157,7 @@ export function Overlay() {
   useEffect(() => {
     const cancel = () => {
       finishPointerDrag(dragRef, () => window.syllable.overlay.endMove())
+      if (finishPointerDrag(resizeRef, () => window.syllable.overlay.endResize())) setResizing(false)
       window.syllable.overlay.pointerCaptured(false)
     }
     window.addEventListener('blur', cancel)
@@ -171,6 +180,26 @@ export function Overlay() {
       window.syllable.overlay.beginMove()
     }
     window.syllable.overlay.moveTo(event.screenX, event.screenY)
+  }
+  // A handle on an edge or a corner: the main process follows the pointer and sizes the window (overlay-resize.ts).
+  const beginResize = (edge: ResizeEdge) => (event: ReactPointerEvent<HTMLElement>) => {
+    if (resizeRef.current || dragRef.current || settings.positionLocked || event.button !== 0) return
+    resizeRef.current = { pointerId: event.pointerId, active: true }
+    window.syllable.overlay.pointerCaptured(true)
+    window.syllable.overlay.beginResize(edge)
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setResizing(true)
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  const continueResize = (event: ReactPointerEvent<HTMLElement>) => {
+    if (resizeRef.current?.pointerId === event.pointerId) window.syllable.overlay.resizeTo()
+  }
+  const endResize = (event: ReactPointerEvent<HTMLElement>) => {
+    if (!finishPointerDrag(resizeRef, () => window.syllable.overlay.endResize(), event.pointerId)) return
+    window.syllable.overlay.pointerCaptured(false)
+    setResizing(false)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
   }
   // Unlocked: Ctrl + wheel over the lyrics resizes the text in 2 px steps.
   const adjustFontSize = (event: ReactWheelEvent<HTMLDivElement>) => {
@@ -200,7 +229,7 @@ export function Overlay() {
       const controlsAnchor = textRegions.length ? (() => {
         const left = Math.min(...textRegions.map(rect => rect.x))
         const right = Math.max(...textRegions.map(rect => rect.x + rect.width))
-        const width = 290
+        const width = OVERLAY_CONTROLS_WIDTH
         const padding = 8
         const preferredX = settings.alignment === 'center' ? (left + right - width) / 2 : left
         return {
@@ -267,11 +296,11 @@ export function Overlay() {
     '--overlay-paint-tint': tint ?? 'transparent'
   } as React.CSSProperties
 
-  return <div className={`overlay-shell ${settings.alignment} effect-${settings.textEffect} ${settings.backgroundEnabled ? 'has-background' : 'no-background'} ${settings.positionLocked ? 'position-locked' : ''} ${hiddenWhilePaused ? 'idle-hidden' : ''}`} style={overlayStyle} onPointerEnter={() => window.syllable.overlay.setControlsHover(true)} onPointerLeave={() => window.syllable.overlay.setControlsHover(false)}>
+  return <div className={`overlay-shell ${settings.alignment} effect-${settings.textEffect} ${settings.backgroundEnabled ? 'has-background' : 'no-background'} ${settings.positionLocked ? 'position-locked' : ''} ${hiddenWhilePaused ? 'idle-hidden' : ''} ${framed && !settings.positionLocked ? 'framed' : ''} ${resizing ? 'resizing' : ''}`} style={overlayStyle} onPointerEnter={() => window.syllable.overlay.setControlsHover(true)} onPointerLeave={() => window.syllable.overlay.setControlsHover(false)}>
     <div className="overlay-surface">
       <div ref={lyricsRef} className="overlay-lyrics" onPointerDown={beginDrag} onPointerMove={continueDrag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}
         onWheel={adjustFontSize} onDoubleClick={() => { if (!settings.positionLocked) void window.syllable.window.show() }}
-        title={settings.positionLocked ? undefined : t('拖动移动 · 拖边缘缩放 · Ctrl+滚轮调字号 · 双击打开客户端')}>
+        title={settings.positionLocked ? undefined : t('拖动移动 · 拖边角缩放 · Ctrl+滚轮调字号 · 双击打开客户端')}>
         <div ref={contentRef} className="overlay-line-content" key={`${layoutRevision}-${playback?.track?.id ?? 'none'}-${line?.startMs ?? -1}-${content.kind}`}>
           {content.kind === 'title' ? <>
             <div lang={titlePresentation!.lang} className={`overlay-primary title-card ${titlePresentation!.className}`}>{content.title}{painted(content.title)}</div>
@@ -285,7 +314,8 @@ export function Overlay() {
         </div>
         {upcoming && <div ref={nextRef} lang={base?.language === 'ja' ? 'ja' : base?.language === 'zh-Hans' ? 'zh-CN' : 'en'} className={`overlay-secondary next-line ${baseClass}`}>{upcoming.text}</div>}
       </div>
-      <span className="overlay-resize-cue" aria-hidden="true" />
     </div>
+    {!settings.positionLocked && RESIZE_EDGES.map(edge => <span key={edge} className={`overlay-handle edge-${edge}`} aria-hidden="true"
+      onPointerDown={beginResize(edge)} onPointerMove={continueResize} onPointerUp={endResize} onPointerCancel={endResize} onLostPointerCapture={endResize} />)}
   </div>
 }

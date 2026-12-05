@@ -22,6 +22,7 @@ import { hasKana, scriptPresentation } from './lib/script'
 import { BrandMark } from './components/BrandMark'
 import { recordSurfaceRender } from './lib/render-probe'
 import { connectListener, listeningTrackId, subscribeListening } from './lib/listen-controller'
+import { useListenBridge } from './hooks/useListenBridge'
 import { displayLyricsOffset } from './lib/listened-offset'
 import { overlayHex } from './lib/overlay-colors'
 import { acousticController } from './lib/acoustic-controller'
@@ -61,6 +62,7 @@ export function App() {
   useWindowSync()
   useEffect(() => acousticController.connect(), [])
   useEffect(() => connectListener(), [])
+  useListenBridge()
   const { playback, lyrics, settings, demoMode, localConnected, editorOpen, setEditorOpen, setLyrics, patchSettings, retryCurrentLyrics, setLyricsSource, setTranslationSource, sessionCalibration } = useAppStore()
   const activeLyrics = !playback?.track || lyrics?.trackId === playback.track.id ? lyrics : null
   const lyricOffset = displayLyricsOffset(activeLyrics, demoMode ? settings.offsetMs : 0, settings.listenOffset !== false)

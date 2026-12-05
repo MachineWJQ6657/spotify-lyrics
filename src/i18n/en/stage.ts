@@ -1,7 +1,7 @@
 /** English for the texts of this area; keys are the Chinese source texts (see src/lib/i18n.ts). */
 export const STAGE: Record<string, string> = {
   // Overlay
-  '拖动移动 · 拖边缘缩放 · Ctrl+滚轮调字号 · 双击打开客户端': 'Drag to move · drag edges to resize · Ctrl+wheel for text size · double-click to open the app',
+  '拖动移动 · 拖边角缩放 · Ctrl+滚轮调字号 · 双击打开客户端': 'Drag to move · drag an edge or a corner to resize · Ctrl+wheel for text size · double-click to open the app',
   '暂无可信时间轴 · 原文可在客户端查看': 'No reliable timeline yet · the original is in the app',
   '{artist} · 纯音乐': '{artist} · Instrumental',
 

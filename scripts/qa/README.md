@@ -25,6 +25,12 @@ view sweep and the main-thread tools work; the lyric list does not follow the
 clock (`verify-lyric-list.mjs` fails), the overlay is never shown, and the
 `--syllable-qa-view=overlay-*` views cannot run.
 
+The overlay's own acceptance views end by themselves and write `qa acceptance: …` to the log:
+`bash scripts/qa/launch-test-instance.sh --syllable-qa-view=overlay-resize "--syllable-qa-capture=$(pwd -W)/.qa-scratch/overlay-resize.png"`
+checks the frame, the engaged window and a resize by handle (the pointer is the test's own, `qaCursor` in
+`electron/main.ts`; the mouse is not moved), `overlay-unlock` the lock, the bar and the hover. In `overlay-unlock`
+the `shortcut` check fails while the user's own Syllable is running: it holds the global shortcut.
+
 `cdp.mjs` also has `hover`, `click`, `key`, `wheel`, `dblclick` and `sized`
 (a screenshot at another viewport size). A page is named by a URL suffix
 (`=index.html`, `=#/overlay`). In Git Bash, set `MSYS_NO_PATHCONV=1` when an

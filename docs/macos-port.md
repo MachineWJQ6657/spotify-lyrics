@@ -130,8 +130,11 @@ The overlay is a frameless transparent `BrowserWindow` (`alwaysOnTop`, `skipTask
 
 - To stay above full-screen apps and on every desktop: `setAlwaysOnTop(true, 'screen-saver')` or `'floating'` and
   `setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true })` *(check which level behaves)*.
-- Electron documents transparent windows as not resizable. On Windows `thickFrame` gives the native resize border; on
-  macOS resizing will probably have to be drawn and handled by the page (handles that call `setBounds`) *(check)*.
+- Electron documents transparent windows as not resizable. On Windows `thickFrame` gives the native resize border
+  (five pixels of an invisible rectangle). Since 0.5.7 the page draws eight handles of its own on both systems
+  (`.overlay-handle` in `src/styles.css`, `Overlay.tsx`), and the main process sizes the window from the pointer's
+  travel (`electron/overlay-resize.ts`, `beginOverlayResize()` in `main.ts`, `setBounds`). Written and checked on
+  Windows only (`--syllable-qa-view=overlay-resize`) *(run that view on macOS)*.
 - Click-through is `setIgnoreMouseEvents(true)`. This repository never passes `forward: true`: on Windows it installs
   a system-wide mouse hook and made the cursor stutter (0.4.82). Keep to that unless a measurement on macOS says
   otherwise; the toolbar is shown by a resting pointer, polled.

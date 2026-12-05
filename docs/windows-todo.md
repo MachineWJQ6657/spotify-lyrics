@@ -29,6 +29,14 @@ Where things stand on 2026-12-02:
   file for a shorter cut gives way to a complete one, and a saved search result that nothing confirmed is withdrawn
   when the new lookup finds nothing (`src/lib/unconfirmed-search-result.ts`). Provider revision 49. Nothing in it
   belongs to one system.
+- **2026-12-05, from Windows:** `main` carries **0.5.7**, the overlay's interaction: the lyrics page draws eight
+  resize handles and the window's frame (`.overlay-handle`, `.framed` in `src/styles.css`), the main process says
+  when the frame shows (`publishOverlayFrame()`) and sizes the window from the pointer's travel
+  (`electron/overlay-resize.ts`), and an unlocked window takes input over its whole rectangle once the pointer has
+  reached the words or an edge (`engaged` in `electron/overlay-input.ts`). The bar has a "立即重新校准" button
+  (`src/lib/listen-bar.ts`, `src/hooks/useListenBridge.ts`, IPC `listen:*`); it is 322 wide now. A self-test view,
+  `--syllable-qa-view=overlay-resize`, drives all of it with a pointer of its own (`qaCursor`). None of it is
+  Windows-only code, and none of it was run on macOS. Not published as a release.
 - **2026-12-04, from Windows:** `main` carries **0.5.6**, three more matching rules in `weightedScore()`: a Latin
   title counts as romanized Japanese only when its consonant pairs are doubled ones (an English word with "tr" or
   "ct" used to be vetoed by the kana of the native title), the recording's own length means within 10 ms (within

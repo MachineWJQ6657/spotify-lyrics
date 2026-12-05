@@ -58,6 +58,14 @@ contextBridge.exposeInMainWorld('syllable', {
     beginMove: () => ipcRenderer.send('overlay:move-start'),
     moveTo: (x: number, y: number) => ipcRenderer.send('overlay:move-to', x, y),
     endMove: () => ipcRenderer.send('overlay:move-end'),
+    beginResize: (edge: string) => ipcRenderer.send('overlay:resize-start', edge),
+    resizeTo: () => ipcRenderer.send('overlay:resize-to'),
+    endResize: () => ipcRenderer.send('overlay:resize-end'),
+    onFrameChanged: (callback: (shown: boolean) => void) => {
+      const handler = (_: unknown, shown: boolean) => callback(shown === true)
+      ipcRenderer.on('overlay:frame-changed', handler)
+      return () => ipcRenderer.removeListener('overlay:frame-changed', handler)
+    },
     setPosition: (position: 'top' | 'center' | 'bottom') => ipcRenderer.invoke('overlay:position', position),
     resetPosition: () => ipcRenderer.invoke('overlay:reset-position'),
     setMovable: (value: boolean) => ipcRenderer.invoke('overlay:movable', value),
@@ -99,6 +107,22 @@ contextBridge.exposeInMainWorld('syllable', {
     maximize: () => ipcRenderer.invoke('window:maximize'),
     setFullScreen: (on: boolean) => ipcRenderer.invoke('window:fullscreen', on),
     close: () => ipcRenderer.invoke('window:close')
+  },
+  // Listening calibration runs in the main window; the bar over the desktop lyrics shows its state and asks for it.
+  listen: {
+    relisten: () => ipcRenderer.invoke('listen:relisten'),
+    onRelistenRequest: (callback: () => void) => {
+      const handler = () => callback()
+      ipcRenderer.on('listen:relisten-request', handler)
+      return () => ipcRenderer.removeListener('listen:relisten-request', handler)
+    },
+    publishState: (state: unknown) => ipcRenderer.send('listen:state', state),
+    state: () => ipcRenderer.invoke('listen:state-get'),
+    onState: (callback: (state: unknown) => void) => {
+      const handler = (_: unknown, state: unknown) => callback(state)
+      ipcRenderer.on('listen:state-changed', handler)
+      return () => ipcRenderer.removeListener('listen:state-changed', handler)
+    }
   },
   library: {
     /** Small covers kept for songs played on this computer, by song id; a song without one is left out. */

@@ -9,6 +9,11 @@ export interface OverlayInputSnapshot {
   layoutReady: boolean
   movable: boolean
   clickThrough: boolean
+  /**
+   * The pointer reached the lyrics or an edge and has not left the window since: the whole window takes input
+   * (its frame and handles are drawn then), so the way from the words to a handle does not fall through.
+   */
+  engaged?: boolean
 }
 
 export interface OverlayInputState {
@@ -23,7 +28,8 @@ export const OVERLAY_INPUT_NEAR_POLL_MS = 24
 // lyrics a sample every 60 ms is enough to notice it coming: 200 px take a fast hand longer.
 export const OVERLAY_INPUT_FAR_POLL_MS = 60
 export const OVERLAY_INPUT_NEAR_MARGIN = 200
-export const OVERLAY_INPUT_RESIZE_EDGE = 8
+// As thick as the resize handles the lyrics page draws along the edges (.overlay-handle in styles.css).
+export const OVERLAY_INPUT_RESIZE_EDGE = 12
 export const OVERLAY_INPUT_PADDING_X = 10
 export const OVERLAY_INPUT_PADDING_Y = 8
 
@@ -70,8 +76,11 @@ export function overlayInputState(snapshot: OverlayInputSnapshot): OverlayInputS
 
   // Lock, explicit click-through and unmeasured layouts pass every pixel,
   // including native resize borders. Never infer a successful layout here.
-  if (snapshot.movable !== true || snapshot.clickThrough !== false || snapshot.layoutReady !== true) return ignored(pollMs)
+  if (snapshot.movable !== true || snapshot.clickThrough !== false) return ignored(pollMs)
   if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) return ignored(pollMs)
+  // Engaged: every pixel of the window, whatever the text measures at the moment.
+  if (snapshot.engaged === true) return { ignoreMouse: false, overInteractive: true, pollMs }
+  if (snapshot.layoutReady !== true) return ignored(pollMs)
   if (!Array.isArray(snapshot.regions) || snapshot.regions.length > MAX_REGIONS) return ignored(pollMs)
 
   const edge = OVERLAY_INPUT_RESIZE_EDGE
